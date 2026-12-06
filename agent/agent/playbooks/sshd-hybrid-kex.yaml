@@ -9,6 +9,6 @@ why: Admin sessions recorded today can be decrypted later by a quantum computer.
 edits:
   - match: '^\s*KexAlgorithms\s+.*$'
     replace: 'KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256'
-    append: true
+    prepend: true   # sshd uses the first value it sees; never append after a Match block
 verify:
   - ssh_kex: mlkem768x25519-sha256

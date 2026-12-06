@@ -35,7 +35,7 @@ agent-image:
 	docker build -t cfd-agent:latest agent
 
 agent-run: agent-image   # agent as a container, exactly the way install.sh runs it
-	CFD_IMAGE=cfd-agent:latest CONTROLLER_URL=http://127.0.0.1:8000 AGENT_TOKEN=dev-token sh install.sh
+	CFD_IMAGE=cfd-agent:latest CONTROLLER_URL=http://127.0.0.1:8000 AGENT_TOKEN=dev-token CFD_INSTALL=docker sh install.sh
 
 test:
 	$(PY) -m pytest -q tests

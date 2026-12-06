@@ -1,0 +1,22 @@
+id: apache-tls13-pfs
+level: ask
+category: tls12-rsa-kex
+layer: transport
+title: TLS 1.2 only, accepts RSA key transport (no forward secrecy)
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration", "WSTG-CRYP-01"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/CR:H"
+why: Anyone who later gets the server key can decrypt every recorded session. Old clients may break, so a human approves.
+edits:
+  - match: '^\s*SSLProtocol\s+.*$'
+    replace: 'SSLProtocol -all +TLSv1.2 +TLSv1.3'
+    insert_after: '^\s*SSLCertificateKeyFile\s+.*$'
+  - match: '^\s*SSLCipherSuite\s+(?!TLSv1\.3).*$'
+    replace: 'SSLCipherSuite ECDHE+AESGCM:ECDHE+CHACHA20'
+    insert_after: '^\s*SSLProtocol\s+.*$'
+  - match: '^\s*SSLOpenSSLConfCmd\s+(Groups|Curves)\s+.*$'
+    replace: 'SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:prime256v1'
+    insert_after: '^\s*SSLCipherSuite\s+.*$'
+verify:
+  - tls13: true
+  - no_rsa_kex: true
+  - tls_group: X25519MLKEM768

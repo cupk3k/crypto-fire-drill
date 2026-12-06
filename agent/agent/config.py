@@ -7,6 +7,14 @@ from .targets import Target
 
 
 def read(t: Target) -> tuple[str | None, dict]:
+    if t.kind == "host":
+        if not t.config_path:
+            return None, {}
+        try:
+            with open(t.config_path) as fh:
+                return fh.read(), {"file": t.config_path}
+        except OSError:
+            return None, {"file": t.config_path}
     if t.kind == "docker":
         if not t.config_path:
             return None, {}

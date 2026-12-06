@@ -34,8 +34,8 @@ def test_tls13_pfs_chain():
 
 
 def test_sshd_append_and_replace():
-    out = apply_edits("Port 22\n", PLAYBOOKS["sshd-hybrid-kex"]["edits"])
-    assert out.strip().endswith("curve25519-sha256")
+    out = apply_edits("Port 22\nMatch User x\n  X11Forwarding no\n", PLAYBOOKS["sshd-hybrid-kex"]["edits"])
+    assert out.startswith("KexAlgorithms mlkem768x25519-sha256")  # before any Match block
     out = apply_edits("Port 22\nKexAlgorithms curve25519-sha256\n", PLAYBOOKS["sshd-hybrid-kex"]["edits"])
     assert out.count("KexAlgorithms") == 1 and "mlkem768x25519-sha256" in out
 
@@ -43,3 +43,12 @@ def test_sshd_append_and_replace():
 def test_no_anchor_fails():
     with pytest.raises(EditError):
         apply_edits("nothing here\n", PLAYBOOKS["nginx-hybrid-group"]["edits"])
+
+
+def test_apache_hybrid_and_pfs():
+    vh = "<VirtualHost *:443>\n    SSLEngine on\n    SSLCertificateFile c\n    SSLCertificateKeyFile k\n    SSLProtocol -all +TLSv1.2\n    SSLCipherSuite AES128-GCM-SHA256\n</VirtualHost>\n"
+    out = apply_edits(vh, PLAYBOOKS["apache-hybrid-group"]["edits"])
+    assert "    SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:prime256v1" in out
+    out = apply_edits(vh, PLAYBOOKS["apache-tls13-pfs"]["edits"])
+    assert "SSLProtocol -all +TLSv1.2 +TLSv1.3" in out and "SSLCipherSuite ECDHE+AESGCM:ECDHE+CHACHA20" in out
+    assert out.index("SSLCipherSuite") < out.index("SSLOpenSSLConfCmd")

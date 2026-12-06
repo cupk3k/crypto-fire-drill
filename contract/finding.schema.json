@@ -5,12 +5,13 @@
   "required": ["id", "layer", "category", "title", "workload", "risk", "playbook", "level", "status"],
   "properties": {
     "id": { "type": "string", "description": "<workload>:<playbook>, stable across scans" },
-    "layer": { "enum": ["transport", "in-cluster", "identity", "blocker"] },
+    "layer": { "enum": ["transport", "in-cluster", "identity", "blocker", "application"] },
     "category": {
-      "enum": ["classical-kex", "tls12-rsa-kex", "plaintext", "old-library", "cert-quantum", "cert-expiring"]
+      "type": "string",
+      "description": "infra: classical-kex, tls12-rsa-kex, plaintext, old-library, cert-quantum, cert-expiring; application (code): hardcoded-key, weak-password-hash, quantum-vulnerable-kex, quantum-vulnerable-signature, rsa-key-transport"
     },
     "title": { "type": "string" },
-    "workload": { "type": "string" },
+    "workload": { "type": "string", "description": "server target name, or app name for application findings" },
     "endpoint": { "type": ["string", "null"], "description": "host:port that was probed" },
     "observed": { "type": "object", "description": "raw probe output: version, group, groups, kex, openssl, key, bits, days_left" },
     "source": { "type": "object", "description": "configmap/key/line or file/line of the offending config" },

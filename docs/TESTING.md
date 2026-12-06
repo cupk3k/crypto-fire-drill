@@ -1,0 +1,199 @@
+---
+title: "Crypto Fire Drill: test and integration guide"
+subtitle: "Kali VM, bare metal, Apache from apt. Layers 5-6 (TLS / SSH) first."
+date: "6 Dec 2026"
+---
+
+# What this tests
+
+One Kali VM plays a small clinic server. The script makes it deliberately weak, then our agent finds the weak crypto, fixes what is safe, proves each fix with a real handshake, and asks a human for the risky one.
+
+| Target | Weakness planted | Expected result |
+|---|---|---|
+| Apache :443 (ClinicQ page) | classical key exchange only (X25519) | **auto fix** to hybrid X25519MLKEM768, verified live |
+| Apache :443 | RSA-2048 certificate | report (needs a human) |
+| Apache :8443 (StudentPay page) | TLS 1.2 only + RSA key transport | **shadow test**, then **waits for approval** |
+| Apache :8443 | certificate expires in 7 days | report (needs a human) |
+| sshd :22 | classical SSH key exchange pinned | **auto fix** to mlkem768x25519-sha256 |
+| Postgres :5432 | `ssl = off` (plaintext) | report (needs a human) |
+
+Final line after approval: **"3 fixed, 0 waiting for approval, 3 need a human"**.
+
+Layer 7 (Jared's app code: ClinicQ, StudentPay) is **not** in this test. It plugs in later through `POST /findings/import` (step 9).
+
+# What you need
+
+- Kali VM (VirtualBox/VMware on the Windows laptop), 2 GB RAM, internet (apt + pip + GitHub).
+- A user with `sudo`.
+- About 10 minutes for the first run (apt installs), about 1 minute after that.
+
+Check OpenSSL first. It must be **3.5 or newer** (ML-KEM support):
+
+```bash
+openssl version
+```
+
+# Step 1: get the code
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/cupk3k/sunway-kiro-hackathon-dec-2026.git
+cd sunway-kiro-hackathon-dec-2026
+```
+
+# Step 2: run the whole test with one command
+
+```bash
+sudo sh lab/kali-test.sh
+```
+
+It does, in order, printing PASS / FAIL for each check:
+
+1. **Weak lab**: installs Apache, sshd, Postgres, ssh-audit; writes the weak configs; makes test certificates.
+2. **Python env** in `.venv`.
+3. **Controller** (FastAPI) on port 8000.
+4. **Agent** on the host (bare-metal mode). It finds services with `ss`, Apache vhosts with `apache2ctl -S`.
+5. **Scan**: prints every finding with risk, safety level, CVSS v4.0 score and asset. Expects the six findings above.
+6. **Dry run**: shows the exact config diff and checks that no file changed.
+7. **Drill** ("suppose X25519/ECDH and RSA break today"): prints Time-to-Safe and the headline. Expects two auto fixes done, one waiting for approval, the rest reported.
+8. **Approval**: first a forged token (must be refused with 403), then the real token. Expects the :8443 fix to go live.
+9. **Independent checks** with plain `openssl` and `ssh-audit`, not our agent:
+    - :443 negotiates X25519MLKEM768, and a classical-only client still connects;
+    - :8443 is TLS 1.3 + hybrid and refuses RSA key transport;
+    - sshd offers mlkem768x25519-sha256;
+    - a backup of every changed file exists in `/var/lib/cfd/backups`.
+10. **Audit trail**: every event the controller recorded.
+
+The last line says `RESULT: N passed, M failed`. **Send the whole output to Jing** if anything fails, plus `/tmp/cfd-test/agent.log`.
+
+# Step 3: run it again / reset
+
+The test script resets the lab itself, so you can run it again any time:
+
+```bash
+sudo sh lab/kali-test.sh
+```
+
+To only put the weak configs back (for a live demo):
+
+```bash
+sudo sh lab/kali-setup.sh reset
+```
+
+```bash
+curl -X POST localhost:8000/reset
+```
+
+Stop everything:
+
+```bash
+sudo pkill -f agent.main; sudo pkill -f 'uvicorn app.main:app'
+```
+
+# Step 4: see it in a browser (optional)
+
+The API page is at `http://127.0.0.1:8000/docs` inside the VM. To open it from the Windows browser, run the test with the API open to the VM network (lab only: the API has no login yet):
+
+```bash
+sudo CFD_CONTROLLER_HOST=0.0.0.0 sh lab/kali-test.sh
+```
+
+```bash
+ip -4 addr show | grep inet
+```
+
+Then browse `http://<vm-ip>:8000/docs` from Windows (VM network set to Bridged or Host-only).
+
+# Step 5: drive it by hand (demo flow)
+
+After the script has run once, reset the lab, then use these calls (the dashboard and Telegram bot make the same calls):
+
+```bash
+sudo sh lab/kali-setup.sh reset && curl -X POST localhost:8000/reset
+```
+
+```bash
+curl -X POST localhost:8000/scan
+```
+
+```bash
+curl -s localhost:8000/findings | python3 -m json.tool | less
+```
+
+```bash
+curl -X POST localhost:8000/dryrun -H 'content-type: application/json' -d '{"drill":"full"}'
+```
+
+```bash
+curl -X POST localhost:8000/drill -H 'content-type: application/json' -d '{"drill":"full"}'
+```
+
+```bash
+curl -s localhost:8000/drill/status
+```
+
+Approve the waiting fix (the token is in the finding's `approval.token`):
+
+```bash
+T=$(curl -s localhost:8000/findings/apache-8443:apache-tls13-pfs | python3 -c 'import sys,json;print(json.load(sys.stdin)["approval"]["token"])')
+curl -X POST localhost:8000/findings/apache-8443:apache-tls13-pfs/approve -H 'content-type: application/json' -d "{\"token\":\"$T\",\"via\":\"dashboard\"}"
+```
+
+Kill switch (holds all fixes): `curl -X POST localhost:8000/killswitch -H 'content-type: application/json' -d '{"on":true}'`
+
+# Step 6: install the agent the "real" way (one line)
+
+This is the line we show judges. On a fresh Linux server with services from apt, it installs the agent as a systemd service that only dials out to the controller:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cupk3k/sunway-kiro-hackathon-dec-2026/main/install.sh | sudo CONTROLLER_URL=http://<controller-ip>:8000 AGENT_TOKEN=<token> sh
+```
+
+Logs: `journalctl -u cfd-agent -f`. For servers that run everything in Docker, add `CFD_INSTALL=docker` (agent runs as a container).
+
+# How each fix is kept safe
+
+- **Dry run** first: the exact diff, nothing touched.
+- **Apache fixes** start a throwaway second Apache with the new config on a random local port. The live server is only changed if that copy passes the real handshake. (Apache's own `configtest` does not catch bad SSL values; a bad value would make Apache exit.)
+- **Live change**: backup copy, write the file in place, `configtest` + graceful reload, then a real handshake must show the new group.
+- **Rollback**: if the handshake fails, the old file goes back, and the agent checks the port answers again (restarts the service if not; if it still does not answer, the log says *SERVICE DOWN* loudly).
+- **Ask** fixes need a signed approval token that expires in 10 minutes and is tied to the exact diff. A changed diff or a forged token is refused.
+- **Circuit breaker**: an auto fix that fails once is dropped to "ask" for the rest of the session.
+
+# Integration points for the team
+
+| Who | What to connect | How |
+|---|---|---|
+| A (dashboard) | read state | poll `GET /status`, `/findings`, `/drill/status`, `/audit` every 1-2 s |
+| A (dashboard) | buttons | `POST /scan`, `/dryrun`, `/drill`, `/findings/{id}/approve` with `approval.token`, `/findings/{id}/reject`, `/killswitch` |
+| B (Telegram bot) | approval message | add `controller/app/telegram_bot.py` with `send_approval(finding)`; the controller calls it when a fix waits for approval. Use long polling (no public URL needed). Button press = the approve call above. Keep the bot token in `.env`. |
+| Jared (layer 7) | code findings | when the code scanner is ready, `POST /findings/import` with header `X-Agent-Token`, a JSON list in `contract/finding.schema.json` shape, `layer: "application"`. They show up in the same list and drill (reported, never auto-fixed on the server). |
+| Cybersecurity | playbooks | `agent/agent/playbooks/*.yaml` (edits, verify checks, OWASP, CVSS vector). Apache: `apache-*.yaml`, nginx: `nginx-*.yaml`. |
+
+Example code finding for Jared's importer:
+
+```json
+[{"id": "studentpay:md5-password", "layer": "application", "category": "weak-password-hash",
+  "title": "MD5 password hash", "workload": "studentpay", "risk": "red", "playbook": "argon2-password",
+  "level": "auto", "owasp": ["A04:2025 Cryptographic Failures"],
+  "cvss": {"vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"},
+  "source": {"file": "studentpay/app.py", "line": 42}}]
+```
+
+# Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `openssl version` below 3.5 | old Kali image | `sudo apt-get update && sudo apt-get full-upgrade` |
+| agent online FAIL | controller not reachable or token mismatch | check `/tmp/cfd-test/agent.log` |
+| a finding missing at scan | service not listening | `sudo ss -ltnp`, `sudo systemctl status apache2 ssh postgresql` |
+| Apache fix FAIL with "pre-flight on shadow failed" | the new config was rejected by a test copy; live untouched | read the reason in the finding; send it to Jing |
+| sshd fix FAIL | `sshd -t` rejected it, or old OpenSSH | `ssh -V` must be 9.9+; Kali ships 10.x |
+| port 8000 busy | an old controller still running | `sudo pkill -f 'uvicorn app.main:app'` |
+
+# Not covered yet (say so if judges ask)
+
+- Layer 7 app code (waits for the app code base), and HTTP-level checks such as HSTS and cookie flags.
+- Apache/nginx inside Docker on Kali (the Docker mode is built and was tested with nginx; Apache-in-Docker is next).
+- macOS and Windows servers (roadmap). Kubernetes (parked).
+- The API has no login yet: keep it on the VM network for the demo.

@@ -83,3 +83,16 @@ def test_circuit_breaker_and_killswitch():
     e = c.get("/findings/edge:nginx-hybrid-group").json()
     assert e["status"] == "needs_human" and e["level"] == "ask"
     assert any(a["event"] == "circuit_breaker" for a in c.get("/audit").json())
+
+
+def test_import_code_findings():
+    store.reset()
+    c = TestClient(app)
+    code = {"id": "studentpay:md5-password", "layer": "application", "category": "weak-password-hash",
+            "title": "MD5 password hash", "workload": "studentpay", "risk": "red", "playbook": "argon2-password",
+            "level": "auto", "cvss": {"vector": VEC}, "source": {"file": "studentpay/app.py"}}
+    assert c.post("/findings/import", json=[code]).status_code == 401
+    assert c.post("/findings/import", headers=H, json=[code]).json()["count"] == 1
+    c.post("/drill", json={"drill": "full"})
+    assert take(c) is None  # code findings are never sent to the server agent
+    assert c.get("/findings/studentpay:md5-password").json()["status"] == "needs_human"

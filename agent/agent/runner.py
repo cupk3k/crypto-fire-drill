@@ -36,6 +36,9 @@ def apply_edits(text: str, edits: list[dict]) -> str:
                 indent = re.match(r"\s*", lines[a]).group(0)
                 lines.insert(a + 1, indent + e["replace"])
                 continue
+        if e.get("prepend"):
+            lines.insert(0, e["replace"])
+            continue
         if e.get("append"):
             lines.append(e["replace"])
             continue
@@ -138,7 +141,8 @@ def fix(f: dict, t: Target, target: str = "live") -> dict:
         return res
     res["plan"] = plan(f, t)
     fn = {("k8s", "live"): _k8s_live, ("k8s", "shadow"): _k8s_shadow,
-          ("docker", "live"): _docker_live, ("docker", "shadow"): _docker_shadow}[(t.kind, target)]
+          ("docker", "live"): _docker_live, ("docker", "shadow"): _docker_shadow,
+          ("host", "live"): _host_live, ("host", "shadow"): _host_shadow}[(t.kind, target)]
     try:
         ok, ev, reason = fn(t, src, old, new, pb.get("verify", []), log)
     except Exception as e:  # noqa: BLE001
@@ -273,4 +277,123 @@ def _docker_shadow(t, src, old, new, checks, log):
         return ok, ev, reason
     finally:
         dockerapi.remove(cid)
+        log.append("shadow removed")
+
+
+# ---------------- host (bare metal) ----------------
+
+STATE_DIR = os.environ.get("CFD_STATE_DIR", "/var/lib/cfd")
+
+
+def _backup(t, text: str, log: list) -> None:
+    """Keep the original outside the config dirs (so Include *.conf never picks it up)."""
+    for d in (os.path.join(STATE_DIR, "backups"), "/tmp/cfd-backups"):
+        try:
+            os.makedirs(d, exist_ok=True)
+            p = os.path.join(d, f"{t.name}-{int(time.time())}-{os.path.basename(t.config_path)}")
+            with open(p, "w") as fh:
+                fh.write(text)
+            log.append(f"backup {p}")
+            return
+        except OSError:
+            continue
+
+
+def _write_in_place(path: str, text: str) -> None:
+    with open(path, "r+") as fh:  # same inode: symlinks and bind mounts keep pointing at it
+        fh.seek(0)
+        fh.write(text)
+        fh.truncate()
+
+
+def _ensure_up(t, log) -> None:
+    """After a rollback the service must answer again; a failed reload can leave it dead."""
+    from .targets import sh
+    for _ in range(5):
+        if _tcp_open(t.host, t.port):
+            log.append("service answering after rollback")
+            return
+        time.sleep(1)
+    if t.restart:
+        sh(t.restart)
+        log.append("service was down after rollback; restarted it")
+        for _ in range(10):
+            if _tcp_open(t.host, t.port):
+                log.append("service answering after restart")
+                return
+            time.sleep(1)
+    log.append("SERVICE DOWN after rollback: needs a human now")
+
+
+def _host_live(t, src, old, new, checks, log):
+    from .targets import sh
+    if t.service == "apache":  # configtest does not check SSL values: prove it on a shadow before touching live
+        ok, ev, reason = _apache_shadow(t, new, checks, log)
+        if not ok:
+            return False, ev, f"pre-flight on shadow failed, live untouched: {reason}"
+    _backup(t, old, log)
+    _write_in_place(t.config_path, new)
+    log.append(f"wrote {t.config_path}")
+    code, out = sh(t.reload)
+    if code == 0:
+        ok, ev, reason = verify(t.host, t.port, checks)
+    else:
+        ok, ev, reason = False, {}, f"config test/reload refused it: {out.strip()[-300:]}"
+    if ok:
+        log.append("verified live")
+        return ok, ev, ""
+    log.append(f"verify failed ({reason}); restoring old config")
+    _write_in_place(t.config_path, old)
+    sh(t.reload)
+    _ensure_up(t, log)
+    return False, ev, reason
+
+
+def _free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _host_shadow(t, src, old, new, checks, log):
+    if t.service != "apache":
+        return False, {}, f"shadow test for bare-metal {t.service} is not supported yet"
+    return _apache_shadow(t, new, checks, log)
+
+
+def _apache_shadow(t, new, checks, log):
+    """Second Apache instance from a copy of /etc/apache2 with only this vhost, on a free 127.0.0.1 port."""
+    import shutil
+    import tempfile
+    from .targets import sh
+    root = "/etc/apache2"
+    tmp = tempfile.mkdtemp(prefix="cfd-shadow-")
+    conf = os.path.join(tmp, "apache2")
+    port = _free_port()
+    env = (f". {root}/envvars; export APACHE_CONFDIR={conf} APACHE_RUN_DIR={tmp}/run APACHE_LOCK_DIR={tmp}/lock "
+           f"APACHE_LOG_DIR={tmp}/log APACHE_PID_FILE={tmp}/run/apache2.pid; mkdir -p {tmp}/run {tmp}/lock {tmp}/log; "
+           f"chown -R \"$APACHE_RUN_USER\" {tmp}/run {tmp}/lock {tmp}/log 2>/dev/null; ")
+    try:
+        shutil.copytree(root, conf, symlinks=True)
+        se = os.path.join(conf, "sites-enabled")
+        for f in os.listdir(se):
+            os.remove(os.path.join(se, f))
+        vh = re.sub(r"<VirtualHost\s+[^>]*:%d\s*>" % t.container_port, f"<VirtualHost 127.0.0.1:{port}>", new)
+        with open(os.path.join(se, "cfd-shadow.conf"), "w") as fh:
+            fh.write(vh)
+        with open(os.path.join(conf, "ports.conf"), "w") as fh:
+            fh.write(f"Listen 127.0.0.1:{port}\n")
+        code, out = sh(env + f"apache2 -d {conf} -k start")
+        if code != 0:
+            why = [l for l in out.splitlines() if re.search(r"emerg|error|fail", l, re.I)] or [out.strip()[-300:]]
+            return False, {}, f"shadow Apache did not start: {why[0][:300]}"
+        log.append(f"shadow Apache started on 127.0.0.1:{port} with the new vhost")
+        ok, ev, reason = verify("127.0.0.1", port, checks)
+        log.append("shadow verified" if ok else f"shadow failed: {reason}")
+        return ok, ev, reason
+    finally:
+        sh(env + f"apache2 -d {conf} -k stop")
+        time.sleep(1)
+        shutil.rmtree(tmp, ignore_errors=True)
         log.append("shadow removed")

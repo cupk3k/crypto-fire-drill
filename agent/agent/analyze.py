@@ -75,12 +75,13 @@ def _tls(t: Target) -> list[dict] | None:
     if lib.get("openssl"):
         obs["openssl"] = lib["openssl"]
     out = []
+    web = "apache" if t.service == "apache" else "nginx"
     if lib.get("pq_capable") is False:
         out.append(make(t, "image-upgrade", obs, extra_report=f"Running OpenSSL {lib['openssl']}."))
     elif not p["tls13"] or p["rsa_kex"]:
-        out.append(make(t, "nginx-tls13-pfs", obs, _source(t, "nginx-tls13-pfs")))
+        out.append(make(t, f"{web}-tls13-pfs", obs, _source(t, f"{web}-tls13-pfs")))
     elif not p["hybrid"]:
-        out.append(make(t, "nginx-hybrid-group", obs, _source(t, "nginx-hybrid-group")))
+        out.append(make(t, f"{web}-hybrid-group", obs, _source(t, f"{web}-hybrid-group")))
 
     cert = p.get("cert") or {}
     if not cert:

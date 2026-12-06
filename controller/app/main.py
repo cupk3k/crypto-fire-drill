@@ -144,6 +144,19 @@ def apply_fix_result(r: TaskResult) -> None:
     check_done()
 
 
+@app.post("/findings/import", dependencies=[Depends(agent_auth)])
+async def import_findings(items: list[Finding]):
+    """External scanners (e.g. the layer-7 code scanner + fix_templates) push findings in the same shape."""
+    for nf in items:
+        nf.cvss = score(nf.cvss.vector)
+        old = store.findings.get(nf.id)
+        if old and old.status in IN_PROGRESS:
+            continue
+        store.findings[nf.id] = nf
+    store.audit_log("import", None, count=len(items), layers=sorted({f.layer for f in items}))
+    return {"ok": True, "count": len(items)}
+
+
 # ---------------- dashboard / bot side ----------------
 
 @app.post("/scan")
@@ -185,7 +198,9 @@ async def drill(req: DrillReq):
     store.audit_log("drill_started", None, drill=req.drill, findings=[f.id for f in chosen])
     for f in chosen:
         f.status = "affected"
-        if f.level == "never":
+        if f.layer == "application":  # code fixes run in the code pipeline, not on the server
+            f.status, f.reason = "needs_human", f.report or "code change: apply the fix template, test, redeploy"
+        elif f.level == "never":
             f.status, f.reason = "needs_human", f.report or "no safe automatic fix"
         elif f.level == "auto":
             f.status = "fixing"

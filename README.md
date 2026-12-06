@@ -1,6 +1,6 @@
 # Crypto Fire Drill
 
-> **Direction:** Linux + Docker hosts first (one-line `docker run` install), plain Linux services next. Kubernetes support below is parked and untested. See `AGENTS.md`.
+> **Direction:** Linux servers: bare metal (Apache/nginx/sshd/Postgres from apt) and Docker. Test on Kali: `sudo sh lab/kali-test.sh`, guide in `docs/TESTING.md`. macOS/Windows on the roadmap, Kubernetes parked. See `AGENTS.md`.
 
 One-command agent for Linux servers. It finds weak crypto (classical key exchange, TLS 1.2 RSA, plaintext DB, old OpenSSL, quantum-weak or expiring certs), fixes what is safe, proves each fix with a live handshake, and rolls back if the proof fails.
 
