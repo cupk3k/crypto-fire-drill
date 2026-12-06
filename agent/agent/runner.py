@@ -5,7 +5,6 @@ import difflib
 import json
 import os
 import re
-import subprocess
 import time
 
 from . import config
@@ -139,7 +138,7 @@ def fix(f: dict, t: Target, target: str = "live") -> dict:
         return res
     res["plan"] = plan(f, t)
     fn = {("k8s", "live"): _k8s_live, ("k8s", "shadow"): _k8s_shadow,
-          ("static", "live"): _static_live, ("static", "shadow"): _static_shadow}[(t.kind, target)]
+          ("docker", "live"): _docker_live, ("docker", "shadow"): _docker_shadow}[(t.kind, target)]
     try:
         ok, ev, reason = fn(t, src, old, new, pb.get("verify", []), log)
     except Exception as e:  # noqa: BLE001
@@ -187,60 +186,91 @@ def _k8s_shadow(t, src, old, new, checks, log):
         log.append("shadow removed")
 
 
-def _docker(*args: str, check: bool = True) -> str:
-    p = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
-    if check and p.returncode != 0:
-        raise RuntimeError(f"docker {' '.join(args[:2])}: {p.stderr.strip()}")
-    return p.stdout
+def _reload(t) -> tuple[bool, str]:
+    from . import dockerapi
+    code, out = dockerapi.exec_(t.container, t.reload)
+    return code == 0, out.strip()[-300:]
 
 
-def _static_live(t, src, old, new, checks, log):
-    path = t.config_file
-    with open(path, "w") as fh:
-        fh.write(new)
-    log.append(f"wrote {os.path.basename(path)}")
-    reloaded = subprocess.run(["docker", "exec", t.docker_container, "sh", "-c", t.reload],
-                              capture_output=True, text=True).returncode == 0
-    if reloaded:
+def _docker_live(t, src, old, new, checks, log):
+    from . import dockerapi
+    if not t.config_source:
+        return False, {}, "config is baked into the image; edit the Dockerfile instead"
+    dockerapi.write_host_file(t.image, t.config_source, new)
+    log.append(f"wrote {t.config_path} (host {t.config_source})")
+    ok_reload, out = _reload(t)
+    if ok_reload:
         ok, ev, reason = verify(t.host, t.port, checks)
     else:
-        ok, ev, reason = False, {}, "reload failed (config rejected)"
+        ok, ev, reason = False, {}, f"reload rejected the config: {out}"
     if ok:
         log.append("verified live")
         return ok, ev, ""
     log.append(f"verify failed ({reason}); restoring old config")
-    with open(path, "w") as fh:
-        fh.write(old)
-    subprocess.run(["docker", "exec", t.docker_container, "sh", "-c", t.reload], capture_output=True)
+    dockerapi.write_host_file(t.image, t.config_source, old)
+    _reload(t)
     return False, ev, reason
 
 
-def _static_shadow(t, src, old, new, checks, log):
-    """Start a throwaway copy of the container with the new config on a random local port."""
-    info = json.loads(_docker("inspect", t.docker_container))[0]
-    image, cmd = info["Config"]["Image"], info["Config"]["Cmd"] or []
-    cport = next(k for k, v in (info["NetworkSettings"]["Ports"] or {}).items()
-                 if v and any(b.get("HostPort") == str(t.port) for b in v))
-    real = os.path.realpath(t.config_file)
-    tmp = os.path.join(os.path.dirname(real), f".cfd-shadow-{t.name}.conf")
-    with open(tmp, "w") as fh:
-        fh.write(new)
-    vols = []
-    for m in info.get("Mounts", []):
-        if m.get("Type") != "bind":
-            continue
-        srcp = tmp if os.path.realpath(m["Source"]) == real else m["Source"]
-        vols += ["-v", f"{srcp}:{m['Destination']}:ro"]
-    name = f"{t.docker_container}-shadow"
-    _docker("rm", "-f", name, check=False)
+SHADOW_BIND = os.environ.get("SHADOW_BIND", "127.0.0.1")
+
+
+def _tcp_open(host: str, port: int) -> bool:
+    import socket
     try:
-        _docker("run", "-d", "--name", name, "-p", f"127.0.0.1::{cport.split('/')[0]}", *vols, image, *cmd)
-        log.append(f"shadow container {name} started")
-        hostport = int(_docker("port", name, cport).split(":")[-1])
-        ok, ev, reason = verify("127.0.0.1", hostport, checks)
+        with socket.create_connection((host, int(port)), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def _docker_shadow(t, src, old, new, checks, log):
+    """Throwaway copy of the container: same image, cmd, env, network and mounts, minus the config mount;
+    the new config is uploaded into the copy's own filesystem. Real traffic never reaches it."""
+    from . import dockerapi
+    from .targets import PROBE_HOST
+    info = dockerapi.inspect(t.container)
+    cfgdir = t.config_path.rstrip("/")
+    binds = []
+    for m in info.get("Mounts") or []:
+        d = m.get("Destination", "")
+        if cfgdir == d or cfgdir.startswith(d.rstrip("/") + "/"):
+            continue  # never let the shadow write through to the live config
+        if m.get("Type") == "bind":
+            binds.append(f"{m['Source']}:{d}:{'rw' if m.get('RW') else 'ro'}")
+        elif m.get("Type") == "volume":
+            binds.append(f"{m['Name']}:{d}:ro")
+    cport = f"{t.container_port}/tcp"
+    c = info["Config"]
+    cfg = {
+        "Image": c["Image"], "Cmd": c.get("Cmd"), "Entrypoint": c.get("Entrypoint"), "Env": c.get("Env"),
+        "Labels": {"cfd.dev/role": "shadow", "cfd.dev/shadow-of": t.container},
+        "ExposedPorts": {cport: {}},
+        "HostConfig": {"Binds": binds, "PortBindings": {cport: [{"HostIp": SHADOW_BIND, "HostPort": ""}]},
+                       "NetworkMode": info["HostConfig"].get("NetworkMode", "default")},
+    }
+    name = f"{t.container}-cfd-shadow"
+    cid = dockerapi.create(name, cfg)
+    try:
+        dockerapi.put_file(cid, t.config_path, new)
+        dockerapi.start(cid)
+        log.append(f"shadow {name} started with the new config")
+        ep = None
+        for _ in range(20):
+            ns = dockerapi.inspect(cid)["NetworkSettings"]
+            b = (ns.get("Ports") or {}).get(cport) or []
+            port = next((int(x["HostPort"]) for x in b if x.get("HostPort")), None)
+            ip = next((n.get("IPAddress") for n in (ns.get("Networks") or {}).values() if n.get("IPAddress")), None)
+            # published port first; container IP when the agent sits in another netns (e.g. Docker Desktop VM)
+            ep = next((e for e in ((PROBE_HOST, port), (ip, t.container_port)) if e[0] and e[1] and _tcp_open(*e)), None)
+            if ep:
+                break
+            time.sleep(0.5)
+        if not ep:
+            return False, {}, "shadow is not reachable"
+        ok, ev, reason = verify(ep[0], ep[1], checks)
         log.append("shadow verified" if ok else f"shadow failed: {reason}")
         return ok, ev, reason
     finally:
-        _docker("rm", "-f", name, check=False)
-        os.remove(tmp)
+        dockerapi.remove(cid)
         log.append("shadow removed")

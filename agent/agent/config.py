@@ -7,11 +7,13 @@ from .targets import Target
 
 
 def read(t: Target) -> tuple[str | None, dict]:
-    if t.kind == "static":
-        if not t.config_file:
+    if t.kind == "docker":
+        if not t.config_path:
             return None, {}
-        with open(t.config_file) as fh:
-            return fh.read(), {"file": t.config_file}
+        from . import dockerapi
+        code, text = dockerapi.exec_(t.container, f"cat {t.config_path}")
+        src = {"container": t.container, "file": t.config_path, "host_file": t.config_source}
+        return (text if code == 0 else None), src
     if not (t.configmap and t.configmap_key and t.deployment):
         return None, {}
     from . import k8s

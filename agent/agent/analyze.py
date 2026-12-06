@@ -22,12 +22,18 @@ def make(t: Target, playbook: str, observed: dict, source: dict | None = None, e
     report = pb.get("report")
     if report and extra_report:
         report = f"{extra_report} {report}"
+    level = pb["level"]
+    if t.kind == "docker" and pb.get("edits") and not t.config_source:
+        # config is baked into the image: an in-container edit is lost on the next restart
+        level = "never"
+        report = (f"{pb.get('why', '')} Config {t.config_path} is inside the image, so a live edit would not survive "
+                  f"a restart. Apply this change in the Dockerfile or mount the config, then redeploy.").strip()
     return {
         "id": f"{t.name}:{playbook}",
         "layer": pb["layer"], "category": pb["category"], "title": pb["title"],
         "workload": t.name, "endpoint": t.endpoint, "observed": observed, "source": source or {},
         "risk": risk_for(pb["category"], t.shelf_life_years), "asset": t.asset,
-        "shelf_life_years": t.shelf_life_years, "playbook": playbook, "level": pb["level"],
+        "shelf_life_years": t.shelf_life_years, "playbook": playbook, "level": level,
         "report": report or pb.get("why"), "owasp": pb.get("owasp", []), "cvss": {"vector": pb.get("cvss")},
         "status": "detected",
     }

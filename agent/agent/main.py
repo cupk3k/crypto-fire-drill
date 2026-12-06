@@ -51,7 +51,7 @@ def handle(task: dict) -> dict:
 
 def main() -> None:
     ctl = Controller()
-    info = {"host": platform.node(), "mode": "static" if targets.TARGETS_FILE else "k8s", "namespace": targets.NS}
+    info = {"host": platform.node(), "mode": targets.MODE}
     print(f"agent up: {info}")
     while True:
         try:

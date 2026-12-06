@@ -1,32 +1,16 @@
-CLUSTER ?= cfd
-NS ?= clinicq
 PY ?= .venv/bin/python
 
-.PHONY: venv lab up agent reset dev-certs dev-live dev-up dev-down dev-reset dev-agent controller test
+.PHONY: venv up controller dev-certs dev-live dev-up dev-down dev-reset dev-agent agent-image agent-run test k8s-agent
 
 venv:
 	python3 -m venv .venv
 	.venv/bin/pip install -q -r controller/requirements.txt -r agent/requirements.txt pytest
 
-lab:
-	kind create cluster --name $(CLUSTER) --config lab/kind-config.yaml || true
-	kubectl apply -f lab/k8s/
-
-up:
+up:            # controller in docker
 	docker compose up -d --build
 
-agent:
-	docker build -t cfd-agent:dev agent
-	kind load docker-image cfd-agent:dev --name $(CLUSTER)
-	kubectl apply -f agent/agent.yaml
-
-reset:
-	kubectl delete deploy,svc,cm -n $(NS) -l cfd.dev/managed=true --ignore-not-found
-	kubectl apply -f lab/k8s/
-	curl -s -X POST localhost:8000/reset >/dev/null || true
-
-controller:
-	cd controller && AGENT_TOKEN=dev-token ../$(PY) -m uvicorn app.main:app --port 8000 --reload
+controller:    # controller on this machine
+	cd controller && AGENT_TOKEN=dev-token ../$(PY) -m uvicorn app.main:app --port 8000
 
 dev-certs:
 	sh dev/make-certs.sh
@@ -44,8 +28,18 @@ dev-reset: dev-live
 dev-down:
 	docker compose -f dev/docker-compose.yml down
 
-dev-agent:
-	cd agent && TARGETS_FILE=../dev/targets.yaml CONTROLLER_URL=http://localhost:8000 AGENT_TOKEN=dev-token ../$(PY) -m agent.main
+dev-agent:     # agent on this machine, scanning local docker containers
+	cd agent && CONTROLLER_URL=http://localhost:8000 AGENT_TOKEN=dev-token ../$(PY) -m agent.main
+
+agent-image:
+	docker build -t cfd-agent:latest agent
+
+agent-run: agent-image   # agent as a container, exactly the way install.sh runs it
+	CFD_IMAGE=cfd-agent:latest CONTROLLER_URL=http://127.0.0.1:8000 AGENT_TOKEN=dev-token sh install.sh
 
 test:
 	$(PY) -m pytest -q tests
+
+k8s-agent:     # parked, untested
+	docker build -t cfd-agent:dev agent
+	kubectl apply -f agent/agent.yaml
