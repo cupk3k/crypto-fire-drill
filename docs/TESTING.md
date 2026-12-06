@@ -147,9 +147,17 @@ Note: with `CFD_ADMIN_TOKEN` set, the test script's own curl calls need it too, 
 
 # Step 4b: Telegram approvals
 
-1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.
-2. Start the controller with the token (chat id empty for now), send `/start` to your bot: it replies with the chat id.
-3. Restart with both values. Only that chat can approve.
+1. In Telegram, talk to **@BotFather**, send `/newbot`, pick a name, copy the token.
+2. Open your new bot, press **Start**. (For a team group: add the bot to the group and send `/start` there.)
+3. Get the chat id and check the token, from the repo root (after Step 2 made `.venv`):
+
+```bash
+cd controller && TELEGRAM_TOKEN=<token> ../.venv/bin/python -m app.telegram_bot; cd ..
+```
+
+It prints `TELEGRAM_CHAT_ID=...`. Run it again with both values set: you should get "bot connected" in Telegram.
+
+4. Run the test with both values. Only that chat can approve.
 
 ```bash
 sudo TELEGRAM_TOKEN=<token> TELEGRAM_CHAT_ID=<chat id> sh lab/kali-test.sh
@@ -157,7 +165,7 @@ sudo TELEGRAM_TOKEN=<token> TELEGRAM_CHAT_ID=<chat id> sh lab/kali-test.sh
 
 (one-line install: add the same two variables before `sh`; they land in `/etc/cfd/controller.env`)
 
-During a drill the bot posts the waiting fix with the shadow-test proof and the diff, plus **Approve** / **Reject** buttons, and posts Time-to-Safe when the drill ends. Commands: `/status`, `/scan`, `/drill [full|ecdh-x25519|rsa]`, `/pending`. The VM needs internet; no public URL is needed (the bot polls Telegram). Keep the token out of git.
+During a drill the bot posts the waiting fix with the shadow-test proof and the diff, plus **Approve** / **Reject** buttons, and posts Time-to-Safe when the drill ends. Commands (also in Telegram's `/` menu): `/status`, `/scan`, `/drill [full|ecdh-x25519|rsa]`, `/pending`, `/help`. The VM needs internet; no public URL is needed (the bot polls Telegram). Keep the token out of git.
 
 # Step 5: drive it by hand (demo flow)
 

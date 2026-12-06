@@ -49,10 +49,26 @@ def _spawn(coro) -> None:
     t.add_done_callback(_pending.discard)
 
 
+COMMANDS = [
+    {"command": "status", "description": "Headline and last Time-to-Safe"},
+    {"command": "scan", "description": "Scan now"},
+    {"command": "drill", "description": "Run a drill: full | ecdh-x25519 | rsa"},
+    {"command": "pending", "description": "Re-send fixes waiting for approval"},
+    {"command": "help", "description": "List commands"},
+]
+
+
 async def _call(method: str, **payload: Any) -> dict:
     async with httpx.AsyncClient(timeout=40) as c:
         r = await c.post(f"{API}/{method}", json=payload)
-        return r.json()
+        # Bad HTML in dynamic text makes Telegram reject the whole message: retry once as plain text.
+        if r.status_code == 400 and "parse entities" in r.text and "parse_mode" in payload:
+            payload.pop("parse_mode")
+            r = await c.post(f"{API}/{method}", json=payload)
+        d = r.json()
+        if not d.get("ok") and method != "getUpdates":
+            print(f"[telegram] {method} failed: {d.get('description')}")
+        return d
 
 
 # ---------------- outbound ----------------
@@ -83,6 +99,11 @@ def send_approval(f) -> None:
 
 async def _poll() -> None:
     offset = 0
+    try:  # a webhook left on this token blocks getUpdates (409); register the command picker
+        await _call("deleteWebhook")
+        await _call("setMyCommands", commands=COMMANDS)
+    except Exception as e:  # noqa: BLE001
+        print(f"[telegram] setup: {e}")
     while True:
         try:
             r = await _call("getUpdates", offset=offset, timeout=25, allowed_updates=["message", "callback_query"])
@@ -149,7 +170,7 @@ async def _handle(u: dict) -> None:
             send_approval(f)
         reply = f"{len(waiting)} waiting for approval."
     else:
-        reply = "Commands: /status /scan /drill [full|ecdh-x25519|rsa] /pending"
+        reply = "Commands:\n" + "\n".join(f"/{c['command']}  {c['description']}" for c in COMMANDS)
     await _call("sendMessage", chat_id=chat, text=reply)
 
 
@@ -168,3 +189,29 @@ def _act(action: str, fid: str, who: str) -> str:
     except Exception as e:  # noqa: BLE001
         return f"Not done: {getattr(e, 'detail', e)}"
     return "Unknown action"
+
+
+def _check() -> None:
+    """Setup check without starting the controller:  python -m app.telegram_bot  (from controller/)."""
+    import json
+    if not TOKEN:
+        raise SystemExit("TELEGRAM_TOKEN is not set")
+    me = httpx.get(f"{API}/getMe", timeout=10).json()
+    if not me.get("ok"):
+        raise SystemExit(f"token rejected: {me.get('description')}")
+    print(f"bot ok: @{me['result']['username']}")
+    if CHAT:
+        r = httpx.post(f"{API}/sendMessage", json={"chat_id": CHAT, "text": "Crypto Fire Drill: bot connected."}, timeout=10).json()
+        print("test message sent" if r.get("ok") else f"send failed: {r.get('description')} (did you press Start in the chat?)")
+        return
+    httpx.post(f"{API}/deleteWebhook", timeout=10)
+    ups = httpx.get(f"{API}/getUpdates", timeout=10).json().get("result", [])
+    chats = {str((u.get("message") or {}).get("chat", {}).get("id")): (u.get("message") or {}).get("chat", {}) for u in ups if u.get("message")}
+    if not chats:
+        print("no messages yet: open the bot in Telegram, press Start (or send /start), run this again")
+    for cid, c in chats.items():
+        print(f"TELEGRAM_CHAT_ID={cid}   ({c.get('type')} {c.get('title') or c.get('username') or ''})")
+
+
+if __name__ == "__main__":
+    _check()
