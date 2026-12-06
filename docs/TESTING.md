@@ -124,7 +124,7 @@ It lists your containers, starts the controller and agent, scans, and shows the 
 
 For a repeat demo, the dashboard's **Restore weak lab** button (shown only when the agent was started by a lab script) undoes every fix on the lab servers and rescans; the plain **Reset** button only clears the dashboard's memory.
 
-To apply the safe fixes for real (live, with rollback): `sudo CFD_DRILL=1 sh lab/docker-test.sh`, or press Drill in the dashboard.
+The script never fixes anything. To apply the safe fixes (live, with rollback), open the dashboard and click **Fix them**; risky fixes then wait for **Approve**.
 
 # Step 3: run it again / reset
 

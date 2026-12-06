@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scan what this VM already runs (Docker containers + host services). Builds no fake lab, changes nothing.
-#   sudo sh lab/docker-test.sh              scan + dry run (plans only)
-#   sudo CFD_DRILL=1 sh lab/docker-test.sh  also run the drill: applies safe fixes LIVE to your containers' configs
+#   sudo sh lab/docker-test.sh   scan + preview (plans only). It never fixes anything:
+#   fixes run only when someone clicks "Fix them" (or Approve) in the dashboard.
 # Every container port is identified by handshake (SSH banner, MySQL greeting, TLS, HTTP), published or not.
 # Env: AGENT_TOKEN (default lab-token), CFD_CONTROLLER_HOST=0.0.0.0 to open the dashboard to the Windows browser,
 #      CFD_MODE=docker to skip host services, TELEGRAM_TOKEN / TELEGRAM_CHAT_ID for approvals in Telegram.
@@ -13,7 +13,7 @@ HOST=${CFD_CONTROLLER_HOST:-127.0.0.1}
 API=http://127.0.0.1:8000
 LOGS=/tmp/cfd-test
 mkdir -p "$LOGS"
-TOTAL=6; [ "${CFD_DRILL:-0}" = 1 ] && TOTAL=7
+TOTAL=6
 N=0
 step() {  # header with an overall progress bar: [####----] 3/6 name
   N=$((N+1)); done_=$((N*20/TOTAL)); bar=""; i=0
@@ -85,16 +85,9 @@ for f in json.load(sys.stdin):
         print("  --- %s (%s)" % (f["id"], f["level"]))
         print("\n".join("      " + l for l in f["plan"].splitlines()[:14]))'
 
-if [ "${CFD_DRILL:-0}" = 1 ]; then
-  step "drill (live)"
-  curl -s -X POST "$API/drill" -H 'content-type: application/json' -d '{"drill":"full"}' >/dev/null
-  spin "fixing, testing, verifying" wait_for 300 "curl -s $API/drill/status | grep -q '\"ended\":[0-9]'" || echo "  drill still running"
-  curl -s "$API/drill/status" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("  time to safe: %s s | %s" % (d.get("time_to_safe"), d.get("headline")))'
-  show
-fi
 
 echo
 echo "== done. dashboard: http://$HOST:8000/   API: http://$HOST:8000/docs"
 echo "   logs: $LOGS/agent.log  $LOGS/controller.log"
-echo "   live drill: sudo CFD_DRILL=1 sh lab/docker-test.sh   (or the Drill button in the dashboard)"
+echo "   to fix: open the dashboard and click \"Fix them\" (nothing was changed on your servers)"
 echo "   stop: sudo pkill -f agent.main; sudo pkill -f 'uvicorn app.main:app'"
