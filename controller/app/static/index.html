@@ -106,12 +106,6 @@
   .mosca { font-weight: 800; color: var(--red); cursor: help; white-space: nowrap; }
   .mosca.no { color: var(--dim); font-weight: 400; }
   .empty { color: var(--muted); text-align: center; padding: 30px; }
-  .dl { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
-  .dl-non-compliant-now { color: #ffb3bb; border-color: var(--red); }
-  .dl-fixed { color: #9ff0c2; border-color: var(--green); }
-  .dlrow { display: flex; gap: 22px; margin: 10px 0 6px; flex-wrap: wrap; }
-  .dlrow b { font-size: 22px; } .dlrow span { display: block; color: var(--muted); font-size: 13px; }
-  .dlsrc { color: var(--muted); font-size: 13px; } .dlsrc a { color: var(--blue); }
 
   /* audit */
   #audit { max-height: calc(100vh - 140px); overflow-y: auto; font-size: 15px; }
@@ -190,7 +184,6 @@
             <button class="btn primary" data-act="drill">Run drill</button>
             <button class="btn" data-act="kill" id="killBtn">Kill switch</button>
             <button class="btn stop" data-act="reset">Reset</button>
-            <a class="btn" href="/cbom" download title="Crypto inventory (CycloneDX 1.6 CBOM) built from live handshakes and configs" style="text-decoration:none">Download CBOM</a>
           </div>
           <div class="drillname" id="drillName"></div>
         </div>
@@ -260,19 +253,6 @@ const STATUS_HELP = {
   awaiting_approval: "Passed on a throwaway copy, waiting for your approval",
   needs_human: "Reported only: see the next step in the finding",
 };
-function deadlineChip(d) {
-  if (!d) return "";
-  const t = d.status === "fixed" ? "fixed before the deadline"
-    : d.status === "non-compliant now" ? "non-compliant now"
-    : `deprecated after ${d.deprecated_after} · disallowed after ${d.disallowed_after}`;
-  return `<span class="dl dl-${esc(d.status.replace(/ /g, "-"))}" title="${esc(d.summary)}">${esc(t)}</span>`;
-}
-function deadlineBox(d) {
-  if (!d) return "";
-  const src = (d.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>`).join(" · ");
-  const yrs = d.deprecated_after ? `<div class="dlrow"><div><b>${d.years_to_deprecated}</b> yrs<span>to deprecated (after ${d.deprecated_after})</span></div><div><b>${d.years_to_disallowed}</b> yrs<span>to disallowed (after ${d.disallowed_after})</span></div><div><b>${d.nacsa_migrate_by}</b><span>Malaysia full migration target</span></div></div>` : "";
-  return `<h4>Deadline</h4><div class="box">${esc(d.what)}: <b>${esc(d.status)}</b>${yrs}<div class="dlsrc">Source: ${src}</div></div>`;
-}
 function layerLabel(f) {
   const t = `${f.playbook || ""} ${f.category || ""}`;
   if (f.layer === "in-cluster") return /db|maria|mysql|postgres|database/i.test(t) ? "database" : "internal link";
@@ -433,7 +413,7 @@ function renderRows() {
     const c = x.cvss || {};
     return `<tr data-id="${esc(x.id)}" class="st-${esc(x.status)}${x.id === S.selected ? " sel" : ""}">
       <td><span class="dot ${esc(x.risk)}" title="risk: ${esc(x.risk)}"></span></td>
-      <td class="title">${esc(x.title)}<small>${esc(x.endpoint || x.category)}</small>${deadlineChip(x.deadline)}</td>
+      <td class="title">${esc(x.title)}<small>${esc(x.endpoint || x.category)}</small></td>
       <td><span class="pill s-${esc(x.status)}" title="${esc(STATUS_HELP[x.status] || "")}">${esc(label(x.status))}</span></td>
       <td><span class="badge lv-${esc(x.level)}" title="${esc(LEVEL_HELP[x.level] || "")}">${esc(x.level)}</span></td>
       <td class="wl">${esc(x.workload)}</td>
@@ -510,7 +490,6 @@ function renderDetail() {
     </div>` : ""}
     ${proof ? `<h4>Proof (live handshake)</h4><div class="proof">${proof}</div>` : ""}
     ${f.reason ? `<h4>Reason</h4><div class="box">${esc(f.reason)}</div>` : ""}
-    ${deadlineBox(f.deadline)}
     ${f.report ? `<h4>${f.status === "fixed" ? "Why it mattered" : f.level === "never" || f.status === "needs_human" ? "Next step for a human" : "Why"}</h4><div class="box">${esc(f.report)}</div>` : ""}
     ${f.plan ? `<h4>Plan</h4><pre class="diff">${diffHtml(f.plan)}</pre>` : ""}
     ${srcTxt ? `<h4>Source</h4><div class="box mono">${esc(srcTxt)}</div>` : ""}
