@@ -1,0 +1,11 @@
+id: mariadb-tls
+level: never
+category: plaintext
+layer: in-cluster
+title: Database (MariaDB/MySQL) does not offer TLS
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration"]
+cvss: "CVSS:4.0/AV:A/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N/CR:H"
+report: >-
+  Add ssl_cert / ssl_key (and ssl_ca) under [mariadbd], set require_secure_transport=ON and tls_version=TLSv1.3,
+  then move every app connection to TLS with server-certificate checks. Apps must change at the same time,
+  so this is not safe to automate.

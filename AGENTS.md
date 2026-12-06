@@ -14,7 +14,7 @@ Safety levels per playbook:
 - Target: **Linux hosts running Docker** first, then plain Linux services (no Docker). macOS/Windows later.
 - Kubernetes is **parked**. `agent/agent/k8s.py` and `agent/agent.yaml` exist but are untested; don't build on them.
 - One-line install: `install.sh` runs the agent image with the Docker socket. Docker mode is built and tested (agent on host and as a container).
-- Bare-metal mode built: agent runs on the host (`CFD_MODE=auto|host`), finds apache2/nginx/sshd/postgres via `ss`, Apache vhosts via `apache2ctl -S`, edits /etc files in place with backups in /var/lib/cfd/backups. Apache fixes are pre-flighted on a shadow Apache (configtest misses bad SSL values).
+- Bare-metal mode built: agent runs on the host (`CFD_MODE=auto|host`), finds apache2/nginx/sshd/postgres/mariadb via `ss`, and flags any other listening port that answers plain HTTP, Apache vhosts via `apache2ctl -S`, edits /etc files in place with backups in /var/lib/cfd/backups. Apache fixes are pre-flighted on a shadow Apache (configtest misses bad SSL values).
 - **Team test box: Kali VM on a Windows laptop, Apache from apt.** Run `sudo sh lab/kali-test.sh` (guide: `docs/TESTING.md` / `docs/TESTING.pdf`). Focus: layers 5-6 (TLS/SSH). Layer 7 (app code) comes later via `POST /findings/import`.
 - macOS / Windows servers: roadmap. Apache-in-Docker: next.
 
@@ -38,7 +38,7 @@ curl localhost:8000/drill/status
 make dev-reset         # back to the weak state
 make test
 ```
-Local docker lab, after drill + approval: "3 fixed, 0 waiting for approval, 5 need a human". Kali lab: "3 fixed, 0 waiting for approval, 3 need a human".
+Local docker lab, after drill + approval: "3 fixed, 0 waiting for approval, 5 need a human". Kali lab: "3 fixed, 0 waiting for approval, 4 need a human".
 
 ## Who owns what
 - Jing: controller + agent.

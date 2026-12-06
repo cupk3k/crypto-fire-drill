@@ -1,0 +1,11 @@
+id: mariadb-kex
+level: never
+category: classical-kex
+layer: in-cluster
+title: Database TLS uses classical key exchange (no hybrid post-quantum group)
+owasp: ["A04:2025 Cryptographic Failures"]
+cvss: "CVSS:4.0/AV:A/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H"
+report: >-
+  The database links an OpenSSL without ML-KEM or pins classical groups. Upgrade to a build on OpenSSL 3.5+
+  and set tls_version=TLSv1.3. Also check require_secure_transport=ON: from outside we can only see that TLS is
+  offered, not that it is required.

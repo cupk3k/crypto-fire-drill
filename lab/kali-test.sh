@@ -52,7 +52,7 @@ curl -s "$API/findings" | python3 -c 'import sys,json
 for f in json.load(sys.stdin):
     print("    %-32s %-6s %-6s CVSS %-4s %s" % (f["id"], f["risk"], f["level"], f["cvss"]["score"], f["asset"] or ""))'
 for id in apache-443:apache-hybrid-group apache-443:cert-report apache-8443:apache-tls13-pfs \
-          apache-8443:cert-expiring sshd-22:sshd-hybrid-kex postgres-5432:db-tls; do
+          apache-8443:cert-expiring sshd-22:sshd-hybrid-kex postgres-5432:db-tls apache-80:plaintext-http; do
   check "$id" detected
 done
 
@@ -73,6 +73,7 @@ check sshd-22:sshd-hybrid-kex fixed
 check apache-8443:apache-tls13-pfs awaiting_approval
 check postgres-5432:db-tls needs_human
 check apache-8443:cert-expiring needs_human
+check apache-80:plaintext-http needs_human
 
 step "8. approve the ask fix (what the dashboard / Telegram button sends)"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/findings/apache-8443:apache-tls13-pfs/approve" \

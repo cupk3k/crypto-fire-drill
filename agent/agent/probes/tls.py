@@ -40,6 +40,14 @@ def handshake(host: str, port: int, groups: str | None = None) -> dict:
     return d
 
 
+def handshake_starttls(host: str, port: int, proto: str) -> dict:
+    """TLS inside another protocol (mysql, postgres, smtp...)."""
+    ok, out = _s_client(host, port, "-brief", "-starttls", proto)
+    d = parse_brief(out) if ok else {}
+    d["ok"] = ok
+    return d
+
+
 def cert_info(host: str, port: int) -> dict:
     ok, out = _s_client(host, port, "-showcerts")
     m = PEM.search(out) if ok else None

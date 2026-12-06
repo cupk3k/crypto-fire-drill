@@ -16,8 +16,16 @@ One Kali VM plays a small clinic server. The script makes it deliberately weak, 
 | Apache :8443 | certificate expires in 7 days | report (needs a human) |
 | sshd :22 | classical SSH key exchange pinned | **auto fix** to mlkem768x25519-sha256 |
 | Postgres :5432 | `ssl = off` (plaintext) | report (needs a human) |
+| Apache :80 (Kali default page) | plain HTTP, no redirect to HTTPS | report (needs a human) |
 
-Final line after approval: **"3 fixed, 0 waiting for approval, 3 need a human"**.
+Final line after approval: **"3 fixed, 0 waiting for approval, 4 need a human"**.
+
+Also found automatically if they are on the VM (not part of the PASS/FAIL list):
+
+| Target | Finding |
+|---|---|
+| **MariaDB / MySQL** :3306 | TLS not offered → report; TLS offered but classical key exchange → report. Read from the server greeting, no login. |
+| **Apps on their own port over HTTP** (e.g. Node :4001, Flask :4002) | plain HTTP → report. Bound to 127.0.0.1 = orange (this machine only), bound to all interfaces = red. |
 
 Layer 7 (Jared's app code: ClinicQ, StudentPay) is **not** in this test. It plugs in later through `POST /findings/import` (step 9).
 
@@ -241,6 +249,7 @@ Example code finding for Jared's importer:
 # Not covered yet (say so if judges ask)
 
 - Layer 7 app code (waits for the app code base), and HTTP-level checks such as HSTS and cookie flags.
+- Apps over plain HTTP and MariaDB are reported, not fixed (fixing means changing the app or every DB client).
 - Apache/nginx inside Docker on Kali (the Docker mode is built and was tested with nginx; Apache-in-Docker is next).
 - macOS and Windows servers (roadmap). Kubernetes (parked).
 - The API login is one shared admin token (`CFD_ADMIN_TOKEN`), not per-user accounts.

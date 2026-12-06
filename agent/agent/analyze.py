@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import config
 from .playbooks import PLAYBOOKS
-from .probes import library, postgres, ssh, tls
+from .probes import http, library, mysql, postgres, ssh, tls
 from .targets import Target
 
 EXPIRY_DAYS = 30
@@ -17,7 +17,8 @@ def risk_for(category: str, shelf: float) -> str:
     return "orange"
 
 
-def make(t: Target, playbook: str, observed: dict, source: dict | None = None, extra_report: str = "") -> dict:
+def make(t: Target, playbook: str, observed: dict, source: dict | None = None, extra_report: str = "",
+         risk: str | None = None) -> dict:
     pb = PLAYBOOKS[playbook]
     report = pb.get("report")
     if report and extra_report:
@@ -32,7 +33,7 @@ def make(t: Target, playbook: str, observed: dict, source: dict | None = None, e
         "id": f"{t.name}:{playbook}",
         "layer": pb["layer"], "category": pb["category"], "title": pb["title"],
         "workload": t.name, "endpoint": t.endpoint, "observed": observed, "source": source or {},
-        "risk": risk_for(pb["category"], t.shelf_life_years), "asset": t.asset,
+        "risk": risk or risk_for(pb["category"], t.shelf_life_years), "asset": t.asset,
         "shelf_life_years": t.shelf_life_years, "playbook": playbook, "level": level,
         "report": report or pb.get("why"), "owasp": pb.get("owasp", []), "cvss": {"vector": pb.get("cvss")},
         "status": "detected",
@@ -63,7 +64,42 @@ def analyze(t: Target) -> list[dict] | None:
         if not p["reachable"]:
             return None
         return [] if p["ssl"] else [make(t, "db-tls", {"ssl": False, "reply": p["reply"]})]
+    if t.protocol == "mysql":
+        return _mysql(t)
+    if t.protocol == "http":
+        return _http(t)
     return []
+
+
+LOOPBACK = ("127.", "::1", "localhost")
+
+
+def _mysql(t: Target) -> list[dict] | None:
+    p = mysql.probe(t.host, t.port)
+    if not p["reachable"]:
+        return None
+    if p.get("error"):
+        return []
+    obs = {k: p.get(k) for k in ("product", "server_version", "ssl_offered", "tls_version", "group")}
+    if not p["ssl_offered"]:
+        return [make(t, "mariadb-tls", obs, extra_report=f"{p['product']} {p['server_version']}.")]
+    if p.get("group") and not p.get("hybrid"):
+        return [make(t, "mariadb-kex", obs, extra_report=f"TLS offered ({p.get('tls_version')}, {p.get('group')}).")]
+    return []
+
+
+def _http(t: Target) -> list[dict] | None:
+    p = http.probe(t.host, t.port)
+    if not p["reachable"]:
+        return None
+    if not p.get("http") or p.get("redirects_to_https"):
+        return []
+    bind = t.extra.get("bind", "")
+    local = bind.startswith(LOOPBACK)
+    obs = {"status": p.get("status"), "server": p.get("server"), "bind": bind, "process": t.extra.get("process")}
+    note = ("Listening on loopback only: reachable from this machine, lower risk."
+            if local else f"Listening on {bind or 'all interfaces'}: reachable from the network.")
+    return [make(t, "plaintext-http", obs, extra_report=note, risk="orange" if local else "red")]
 
 
 def _tls(t: Target) -> list[dict] | None:

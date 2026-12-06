@@ -1,0 +1,10 @@
+id: plaintext-http
+level: never
+category: plaintext
+layer: transport
+title: Web app answers over plain HTTP (no TLS)
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration", "WSTG-CRYP-03"]
+cvss: "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+report: >-
+  Put the app behind Apache/nginx with TLS 1.3 + hybrid groups (or enable TLS in the app), bind the app itself to
+  127.0.0.1, redirect HTTP to HTTPS and add HSTS. Logins, session cookies and data cross the network in clear today.

@@ -99,9 +99,9 @@ def listening() -> list[tuple[str, int, str]]:
         if m:
             out.append((m.group(1).strip("[]"), int(m.group(2)), m.group(3)))
         else:  # process hidden (e.g. owned by another user without ptrace rights): fall back on well-known ports
-            m = re.search(r"\s(\S+):(5432)\s", line)
+            m = re.search(r"\s(\S+):(5432|3306)\s", line)
             if m:
-                out.append((m.group(1).strip("[]"), 5432, "postgres"))
+                out.append((m.group(1).strip("[]"), int(m.group(2)), "postgres" if m.group(2) == "5432" else "mariadbd"))
     return out
 
 
@@ -173,7 +173,30 @@ def _host() -> list[Target]:
                 "systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart")
         elif proc.startswith("postgres"):
             add(f"postgres-{port}", addr, port, "postgres", "postgres")
+        elif proc in ("mariadbd", "mysqld", "mariadb", "mysql"):
+            add(f"mariadb-{port}", addr, port, "mysql", "mariadb")
+    # anything else that listens: is it a website without TLS? (apps on their own port, Apache :80, ...)
+    taken = {t.port for t in out} | _own_ports()
+    for addr, port, proc in socks:
+        if port in taken or proc in SKIP_PROCS or proc.startswith(("sshd", "postgres")):
+            continue
+        taken.add(port)
+        name = "apache" if proc in ("apache2", "httpd") else re.sub(r"[^a-z0-9]+", "", proc.lower()) or "app"
+        c = ctx.get(f"{name}-{port}") or {}
+        out.append(Target(name=f"{name}-{port}", host=_addr(addr), port=port, protocol="http", kind="host",
+                          service="http", asset=c.get("asset"), extra={"bind": addr, "process": proc},
+                          shelf_life_years=float(c.get("shelf_life_years", DEFAULT_SHELF))))
     return out
+
+
+SKIP_PROCS = {"docker-proxy", "containerd", "dockerd", "systemd-resolve", "cupsd", "mariadbd", "mysqld",
+              "chronyd", "dnsmasq", "rpcbind"}
+
+
+def _own_ports() -> set[int]:
+    """Don't report our own controller."""
+    m = re.match(r"https?://(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?", os.environ.get("CONTROLLER_URL", ""))
+    return {int(m.group(2) or 80)} if m else set()
 
 
 def _read(path: str) -> str:
@@ -225,7 +248,8 @@ def host_source(info: dict, path: str) -> Optional[str]:
 def _service(info: dict) -> Optional[str]:
     image = (info.get("Config", {}).get("Image") or "").lower()
     cmd = " ".join((info.get("Config", {}).get("Entrypoint") or []) + (info.get("Config", {}).get("Cmd") or [])).lower()
-    for name, keys in (("nginx", ("nginx",)), ("postgres", ("postgres",)), ("sshd", ("sshd", "openssh"))):
+    for name, keys in (("nginx", ("nginx",)), ("postgres", ("postgres",)), ("sshd", ("sshd", "openssh")),
+                       ("mariadb", ("mariadb", "mysql"))):
         if any(k in image or k in cmd for k in keys):
             return name
     return None
@@ -265,6 +289,10 @@ def _docker() -> list[Target]:
             ep = published(info, 5432)
             if ep:
                 out.append(Target(name=name, host=ep[0], port=ep[1], protocol="postgres", container_port=5432, **base))
+        elif svc == "mariadb":
+            ep = published(info, 3306)
+            if ep:
+                out.append(Target(name=name, host=ep[0], port=ep[1], protocol="mysql", container_port=3306, **base))
     return out
 
 
