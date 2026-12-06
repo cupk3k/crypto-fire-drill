@@ -122,3 +122,23 @@ def test_telegram_approve_path():
     assert out.startswith("Approved by @nurse") and store.findings[f.id].status == "fixing"
     assert telegram_bot._act("a", f.id, "telegram:@nurse").startswith("Not done")  # no double approve
     assert any(a["event"] == "approved" and a["via"] == "telegram:@nurse" for a in store.audit)
+
+
+def test_lab_restore_only_in_lab_mode():
+    from app.models import TaskResult
+    import app.main as m
+    store.reset()
+    c = TestClient(app)
+    assert c.post("/lab/restore").status_code == 400  # agent not in lab mode
+    store.agent = {"last_seen": 0, "info": {"lab": True}}
+    for raw in FINDINGS:
+        store.findings[raw["id"]] = m.Finding(**{**raw, "status": "fixed"})
+    t = c.post("/lab/restore").json()["task"]
+    store.kill_switch = True
+    assert store.next_task() is None  # restore changes servers: waits on the kill switch like a fix
+    store.kill_switch = False
+    assert store.next_task().id == t
+    c.post("/agent/results", json=TaskResult(task_id=t, type="restore", ok=True, log=["weak again"]).model_dump(),
+           headers={"X-Agent-Token": m.AGENT_TOKEN})
+    assert store.findings == {} and store.tasks[-1].type == "scan"
+    assert any(e["event"] == "lab_restored" for e in store.audit)

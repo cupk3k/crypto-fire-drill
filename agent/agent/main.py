@@ -46,7 +46,24 @@ def handle(task: dict) -> dict:
             out.update(finding_id=f["id"], ok=r["ok"], reason=r["reason"], evidence_after=r["evidence_after"],
                        log=r["log"], plans={f["id"]: r["plan"]} if r["plan"] else {})
             print(f"[fix:{out['target']}] {f['id']}: {'ok' if r['ok'] else 'FAILED ' + str(r['reason'])}")
+    elif kind == "restore":
+        out.update(**restore())
     return out
+
+
+LAB_RESTORE = os.environ.get("CFD_LAB_RESTORE", "")
+
+
+def restore() -> dict:
+    """Lab only: put the lab's weak configs back (the command is set by whoever started the agent)."""
+    import subprocess
+    if not LAB_RESTORE:
+        return {"ok": False, "reason": "agent not started in lab mode (CFD_LAB_RESTORE unset)"}
+    p = subprocess.run(["sh", "-c", LAB_RESTORE], capture_output=True, text=True, timeout=180)
+    lines = [l for l in (p.stdout + p.stderr).splitlines() if l.strip()]
+    print(f"[restore] exit {p.returncode}: {' | '.join(lines[-6:])}")
+    return {"ok": p.returncode == 0, "reason": None if p.returncode == 0 else (lines[-1] if lines else f"exit {p.returncode}"),
+            "log": lines[-12:]}
 
 
 def openssl_check() -> dict:
@@ -69,7 +86,7 @@ def openssl_check() -> dict:
 def main() -> None:
     lib = openssl_check()
     ctl = Controller()
-    info = {"host": platform.node(), "mode": targets.MODE, "openssl": lib.get("openssl")}
+    info = {"host": platform.node(), "mode": targets.MODE, "openssl": lib.get("openssl"), "lab": bool(LAB_RESTORE)}
     print(f"agent up: {info}")
     while True:
         try:

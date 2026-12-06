@@ -1,6 +1,7 @@
 #!/bin/sh
 # Put the Docker lab back to its weak state, for a repeat demo (VM with lab-web/lab-ssh/lab-db containers).
 #   sudo sh lab/docker-reset.sh
+#   (the dashboard's "Restore weak lab" button runs steps 1-3 through the agent: --no-controller)
 # 1. restores every config the agent backed up (lab/undo.sh)
 # 2. reverses our nginx TLS edits in any mounted nginx config (even ones fixed before backups existed)
 # 3. puts the weak SSH key exchange back in our own drop-in /etc/ssh/sshd_config.d/00-cfd-weak.conf
@@ -42,6 +43,7 @@ if os.path.exists(drop):
     print(f"{'weak again' if r.returncode == 0 else 'RELOAD FAILED'}: host sshd ({drop})")
 EOF
 
+[ "${1:-}" = --no-controller ] && exit 0
 if curl -s -X POST http://127.0.0.1:8000/reset >/dev/null 2>&1; then
   curl -s -X POST http://127.0.0.1:8000/scan >/dev/null
   echo "controller reset + rescan started: refresh the dashboard in ~20 s, then Run drill"

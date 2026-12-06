@@ -44,7 +44,7 @@ class Finding(BaseModel):
 
 class Task(BaseModel):
     id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
-    type: Literal["scan", "plan", "fix"]
+    type: Literal["scan", "plan", "fix", "restore"]
     findings: list[Finding] = Field(default_factory=list)
     target: Literal["live", "shadow"] = "live"
     created: float = Field(default_factory=time.time)
@@ -52,7 +52,7 @@ class Task(BaseModel):
 
 class TaskResult(BaseModel):
     task_id: str
-    type: Literal["scan", "plan", "fix"]
+    type: Literal["scan", "plan", "fix", "restore"]
     findings: list[Finding] = Field(default_factory=list)  # scan
     scanned: list[str] = Field(default_factory=list)  # scan: workloads that answered
     plans: dict[str, str] = Field(default_factory=dict)  # plan: finding_id -> diff

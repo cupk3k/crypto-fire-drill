@@ -47,7 +47,7 @@ class Store:
     def next_task(self) -> Optional[Task]:
         """Pop the first runnable task. Fix tasks wait while the kill switch is on."""
         for t in list(self.tasks):
-            if t.type == "fix" and self.kill_switch:
+            if t.type in ("fix", "restore") and self.kill_switch:
                 continue
             self.tasks.remove(t)
             return t

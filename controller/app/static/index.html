@@ -183,7 +183,8 @@
             <button class="btn" data-act="dryrun">Dry run</button>
             <button class="btn primary" data-act="drill">Run drill</button>
             <button class="btn" data-act="kill" id="killBtn">Kill switch</button>
-            <button class="btn stop" data-act="reset">Reset</button>
+            <button class="btn stop" data-act="reset" title="Clears this dashboard's memory only. Fixes on the servers stay.">Reset</button>
+            <button class="btn" data-act="restore" id="restoreBtn" style="display:none" title="Lab only: undo every fix on the lab servers (weak configs back), then rescan">Restore weak lab</button>
           </div>
           <div class="drillname" id="drillName"></div>
         </div>
@@ -358,6 +359,7 @@ function renderHeader() {
   $("agentDot").className = "dot " + (on ? "on" : "off");
   const ai = (st.agent && st.agent.info) || {};
   $("agentTxt").textContent = on ? "online" : "offline";
+  $("restoreBtn").style.display = on && ai.lab ? "" : "none";
   $("agentInfo").textContent = on && (ai.host || ai.openssl) ? `${ai.host || ""}${ai.openssl ? " · OpenSSL " + ai.openssl : ""}` : "";
   const kill = !!st.kill_switch;
   $("killTxt").textContent = kill ? "ON (fixes paused)" : "off";
@@ -425,7 +427,7 @@ function renderRows() {
   }).join("");
 }
 
-const BAD_EV = /fail|reject|regress|circuit|kill/; const GOOD_EV = /fixed|done|ok|approved/; const ASK_EV = /shadow|await/;
+const BAD_EV = /fail|reject|regress|circuit|kill/; const GOOD_EV = /fixed|done|ok|approved|restored/; const ASK_EV = /shadow|await/;
 function renderAudit() {
   const a = S.audit.slice().reverse();
   if (!a.length) { $("audit").innerHTML = `<div class="empty">No events yet</div>`; return; }
@@ -550,8 +552,12 @@ document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click
       const on = !(S.status && S.status.kill_switch);
       return act(b, () => api("POST", "/killswitch", { on }), on ? "Kill switch ON: fixes paused" : "Kill switch released");
     }
+    case "restore":
+      if (!confirm("Restore the weak lab? This undoes every fix on the lab servers (weak configs back), clears the findings and rescans.")) return;
+      closeDetail();
+      return act(b, () => api("POST", "/lab/restore"), "Restoring weak lab: findings come back after the rescan (~20 s)");
     case "reset":
-      if (!confirm("Reset the controller? This clears all findings, the drill and the audit log in memory.")) return;
+      if (!confirm("Reset the controller? This clears the findings, the drill and the audit log in this dashboard. Fixes already applied on the servers stay (use Restore weak lab to undo them).")) return;
       closeDetail();
       return act(b, () => api("POST", "/reset"), "Controller reset");
   }

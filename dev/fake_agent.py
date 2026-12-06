@@ -11,13 +11,15 @@ fixed = set()
 c = httpx.Client(headers=TOK, timeout=10)
 while True:
     try:
-        c.post(f"{API}/agent/heartbeat", json={"host": "shakie", "mode": "auto", "openssl": "3.6.5"})
+        c.post(f"{API}/agent/heartbeat", json={"host": "shakie", "mode": "auto", "openssl": "3.6.5", "lab": True})
         t = c.get(f"{API}/agent/tasks").json()
         if t:
             out = {"task_id": t["id"], "type": t["type"], "target": t.get("target", "live")}
             if t["type"] == "scan":
                 out["findings"] = [f for f in saved if f["id"] not in fixed]
                 out["scanned"] = sorted({f["workload"] for f in saved})
+            elif t["type"] == "restore":
+                fixed.clear(); out.update(ok=True, log=["weak again: lab-web-1", "weak again: host sshd"])
             elif t["type"] == "plan":
                 out["plans"] = {f["id"]: "--- a (live)\n+++ a (proposed)\n@@ -1 +1 @@\n-old\n+new" for f in t["findings"]}
             else:

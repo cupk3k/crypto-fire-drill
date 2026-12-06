@@ -42,6 +42,7 @@ echo "  ok"
 
 step "4. agent (mode ${CFD_MODE:-auto})"
 (cd agent && CFD_MODE="${CFD_MODE:-auto}" CONTROLLER_URL="$API" AGENT_TOKEN="$TOKEN" PYTHONUNBUFFERED=1 \
+  CFD_LAB_RESTORE="sh $(pwd)/../lab/docker-reset.sh --no-controller" \
   nohup ../.venv/bin/python -m agent.main > "$LOGS/agent.log" 2>&1 &)
 wait_for 30 "curl -s $API/status | grep -q '\"online\":true'" || { echo "  agent offline, see $LOGS/agent.log"; exit 1; }
 echo "  ok"

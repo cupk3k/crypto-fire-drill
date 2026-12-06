@@ -42,6 +42,7 @@ if wait_for 30 "curl -sf $API/status"; then ok "controller up"; else bad "contro
 
 step "4. agent (bare metal: host services)"
 (cd agent && CFD_MODE=host CONTROLLER_URL="$API" AGENT_TOKEN="$TOKEN" PYTHONUNBUFFERED=1 \
+  CFD_LAB_RESTORE="sh $(pwd)/../lab/kali-setup.sh reset" \
   nohup ../.venv/bin/python -m agent.main > "$LOGS/agent.log" 2>&1 &)
 if wait_for 30 "curl -s $API/status | grep -q '\"online\":true'"; then ok "agent online"; else bad "agent online (see $LOGS/agent.log)"; fi
 

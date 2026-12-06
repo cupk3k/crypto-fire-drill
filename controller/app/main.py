@@ -114,6 +114,14 @@ async def results(r: TaskResult):
         store.audit_log("plans_ready", None, count=len(r.plans))
     elif r.type == "fix":
         apply_fix_result(r)
+    elif r.type == "restore":
+        if r.ok:
+            store.findings.clear()
+            store.drill.update(name=None, started=None, ended=None, time_to_safe=None, dry_run=False)
+            store.audit_log("lab_restored", None, log=r.log)
+            store.enqueue("scan")
+        else:
+            store.audit_log("lab_restore_failed", None, reason=r.reason, log=r.log)
     return {"ok": True}
 
 
@@ -203,6 +211,16 @@ def do_scan(via: str = "dashboard") -> dict:
 @app.post("/scan", dependencies=[Depends(admin_auth)])
 async def scan():
     return do_scan()
+
+
+@app.post("/lab/restore", dependencies=[Depends(admin_auth)])
+async def lab_restore(via: str = "dashboard"):
+    """Lab only: undo every fix on the lab servers (weak configs back), clear findings, rescan."""
+    if not (store.agent.get("info") or {}).get("lab"):
+        raise HTTPException(400, "the agent was not started in lab mode")
+    t = store.enqueue("restore")
+    store.audit_log("lab_restore_requested", None, via=via)
+    return {"task": t.id}
 
 
 @app.get("/drills")
