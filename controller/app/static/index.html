@@ -40,15 +40,64 @@
   #banner.show { display: block; }
 
   /* layout */
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; margin-top: 16px; }
+  #main { max-width: 1280px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
   .stack > * + * { margin-top: 14px; }
 
+  /* advanced menu (header) */
+  details.more { position: relative; }
+  details.more summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; color: var(--muted); font-size: 15px; }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more[open] summary { border-color: var(--blue); color: var(--text); }
+  details.more .menu { position: absolute; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; width: 320px; z-index: 5; box-shadow: 0 14px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
+  .menu .btn { text-align: left; }
+  .menu .btn small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .menu label { color: var(--muted); font-size: 13px; }
+  .menu select { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+
+  /* next step (hero) */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: center; margin-top: 16px; padding: 20px 22px; }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .steps span { padding: 4px 12px; border-radius: 999px; background: var(--panel2); color: var(--dim); font-size: 14px; font-weight: 600; }
+  .steps span.now { background: #c2410c; color: #fff; }
+  .steps span.past { color: var(--green); }
+  .card h2.next-title { font-size: 28px; font-weight: 800; margin: 0 0 6px; text-transform: none; letter-spacing: 0; color: var(--text); }
+  .next-text { color: var(--muted); font-size: 17px; margin: 0 0 16px; max-width: 720px; }
+  .paused { background: #3a1219; border: 1px solid var(--red); color: #ffc2c8; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; display: flex; gap: 12px; align-items: center; font-weight: 600; }
+  .btn.big { font-size: 19px; padding: 12px 24px; }
+
+  /* donut */
+  .donut { display: block; margin: 0 auto 6px; }
+  .legend { display: flex; flex-direction: column; gap: 4px; }
+  .legend button { display: flex; align-items: center; gap: 10px; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer; text-align: left; }
+  .legend button:hover { background: var(--panel2); }
+  .legend button.on { border-color: var(--blue); background: var(--panel2); }
+  .legend button.zero { opacity: .4; }
+  .legend .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .legend .n { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .filterchip { font-size: 14px; color: var(--muted); text-transform: none; letter-spacing: 0; margin-left: 8px; }
+  .filterchip button { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; cursor: pointer; font-size: 13px; }
+
+  /* progress while something runs */
+  .prog { background: var(--panel2); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; max-width: 720px; }
+  .prog .bar { height: 10px; background: #0a0e15; border-radius: 999px; overflow: hidden; margin: 8px 0 6px; }
+  .prog .bar i { display: block; height: 100%; background: linear-gradient(90deg, #c2410c, var(--orange)); border-radius: 999px; transition: width .3s; }
+  .prog .time { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .prog ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  .prog li { padding: 4px 0; display: flex; gap: 10px; align-items: baseline; color: var(--dim); }
+  .prog li .ic { width: 18px; text-align: center; flex: none; }
+  .prog li.done { color: var(--text); } .prog li.done .ic { color: var(--green); }
+  .prog li.now { color: var(--text); font-weight: 600; } .prog li.now .ic { color: var(--yellow); animation: blink 1s steps(2) infinite; }
+  .prog li .res { margin-left: auto; font-size: 14px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+
+  details.activity { margin-top: 16px; }
+  details.activity summary { cursor: pointer; color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 600; }
+  details.activity #audit { margin-top: 10px; }
+
   /* drill panel */
-  .drill { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 20px; align-items: center; }
   .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .controls select { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; }
   .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; cursor: pointer; font-weight: 600; }
   .btn:hover:not(:disabled) { border-color: var(--blue); }
   .btn:disabled { opacity: .45; cursor: wait; }
@@ -97,6 +146,7 @@
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; white-space: nowrap; }
   .s-detected { background: #2a3446; color: #c9d3e3; }
   .s-affected { background: #4d4210; color: var(--yellow); }
+  .s-todo { background: #5b1520; color: #ffb3bb; }
   .s-fixing { background: #123a63; color: #bfe0ff; }
   .s-fixed { background: #0f4a2b; color: #b9f5d3; }
   .s-awaiting_approval { background: #3b2766; color: #e2d4ff; }
@@ -108,7 +158,7 @@
   .empty { color: var(--muted); text-align: center; padding: 30px; }
 
   /* audit */
-  #audit { max-height: calc(100vh - 140px); overflow-y: auto; font-size: 15px; }
+  #audit { max-height: 420px; overflow-y: auto; font-size: 15px; }
   .ev { padding: 7px 0; border-bottom: 1px solid var(--line); }
   .ev .t { color: var(--dim); font-family: var(--mono); font-size: 13px; }
   .ev .e { font-weight: 700; }
@@ -155,68 +205,68 @@
 
   @keyframes pulse { 0%,100% { background: rgba(74,163,255,.04); } 50% { background: rgba(74,163,255,.20); } }
   @keyframes blink { 50% { opacity: .65; } }
-  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .drill { grid-template-columns: 1fr; } #audit { max-height: 400px; } }
+  @media (max-width: 900px) { .grid, .hero { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 
 <header>
   <h1>Crypto <span>Fire Drill</span></h1>
-  <div class="hstat"><span id="agentDot" class="dot"></span> Agent <b id="agentTxt">?</b> <span id="agentInfo" style="font-size:14px"></span></div>
-  <div class="hstat">Kill switch <b id="killTxt">?</b></div>
-  <div class="hstat">Last scan <b id="scanTxt">never</b></div>
-  <div class="hstat"><button class="linkbtn" id="tokenBtn" title="Set or clear the admin token">admin token</button></div>
+  <div class="hstat"><span id="agentDot" class="dot"></span> <b id="agentTxt">?</b> <span id="agentInfo" style="font-size:14px"></span></div>
+  <div class="hstat">Last check <b id="scanTxt">never</b></div>
+  <details class="more" id="moreMenu">
+    <summary>Advanced ▾</summary>
+    <div class="menu">
+      <label for="drillPick">Scenario to fix against</label>
+      <select id="drillPick"><option value="full">Everything not quantum-safe</option></select>
+      <button class="btn" data-act="dryrun">Preview fixes<small>Shows each change, applies nothing</small></button>
+      <button class="btn" data-act="kill" id="killBtn">Pause all fixes<small>Emergency stop: nothing gets changed until you resume</small></button>
+      <button class="btn" data-act="restore" id="restoreBtn" style="display:none">Restore weak lab<small>Lab only: undo every fix on the lab servers, then check again</small></button>
+      <button class="btn" data-act="reset">Clear this page<small>Forgets findings and history here. Fixes on servers stay.</small></button>
+      <button class="btn" id="tokenBtn">Admin token<small>Needed only if the controller asks for one</small></button>
+    </div>
+  </details>
 </header>
 <div id="banner"></div>
 
-<div class="grid" id="main">
-  <div class="stack">
-    <section class="card">
-      <h2>Drill</h2>
-      <div class="drill">
-        <div>
-          <div class="controls">
-            <select id="drillPick"><option value="full">Everything not quantum-safe</option></select>
-          </div>
-          <div class="controls" style="margin-top:12px">
-            <button class="btn" data-act="scan">Scan</button>
-            <button class="btn" data-act="dryrun">Dry run</button>
-            <button class="btn primary" data-act="drill">Run drill</button>
-            <button class="btn" data-act="kill" id="killBtn">Kill switch</button>
-            <button class="btn stop" data-act="reset" title="Clears this dashboard's memory only. Fixes on the servers stay.">Reset</button>
-            <button class="btn" data-act="restore" id="restoreBtn" style="display:none" title="Lab only: undo every fix on the lab servers (weak configs back), then rescan">Restore weak lab</button>
-          </div>
-          <div class="drillname" id="drillName"></div>
-        </div>
-        <div class="clock">
-          <div class="label" id="clockLabel">Ready</div>
-          <div class="big" id="clockBig">--</div>
-          <div class="head" id="clockHead"></div>
-        </div>
-      </div>
-    </section>
+<div id="main">
+  <section class="card hero">
+    <div>
+      <div class="steps" id="steps"></div>
+      <div id="pausedNote"></div>
+      <h2 class="next-title" id="nextTitle">Loading…</h2>
+      <p class="next-text" id="nextText"></p>
+      <div id="progress"></div>
+      <div class="controls" id="nextBtns"></div>
+      <div class="drillname" id="drillName"></div>
+    </div>
+    <div class="clock">
+      <div class="label" id="clockLabel">Time to safe</div>
+      <div class="big" id="clockBig">--</div>
+      <div class="head" id="clockHead"></div>
+    </div>
+  </section>
 
+  <div class="grid">
     <section class="card">
       <h2>Status</h2>
-      <div class="counts" id="counts"></div>
-      <div class="sevrow" id="sevrow"></div>
+      <div id="donut"></div>
     </section>
 
     <section class="card">
-      <h2>Findings <span id="findCount" style="text-transform:none;letter-spacing:0"></span></h2>
+      <h2>Problems found <span id="findCount" style="text-transform:none;letter-spacing:0"></span><span class="filterchip" id="filterChip"></span></h2>
       <div class="tablewrap"><table>
-        <thead><tr>
-          <th></th><th>Finding</th><th>Status</th><th>Level</th><th>Workload</th><th>Layer</th><th>CVSS</th><th>Asset</th><th>Mosca</th>
-        </tr></thead>
-        <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+        <thead><tr><th></th><th>Problem</th><th>What's happening</th><th>Severity</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
       </table></div>
+      <div style="color:var(--dim);font-size:14px;margin-top:8px">Click a row for details.</div>
     </section>
   </div>
 
-  <aside class="card">
-    <h2>Audit log</h2>
+  <details class="card activity">
+    <summary>Activity log</summary>
     <div id="audit"><div class="empty">No events yet</div></div>
-  </aside>
+  </details>
 </div>
 
 <div id="drawer"><button class="x" id="closeDrawer" title="Close">×</button><div id="detail"></div></div>
@@ -350,25 +400,174 @@ async function loadDrills() {
 
 // ---------- render ----------
 function render() {
-  renderHeader(); renderClock(); renderCounts(); renderRows(); renderAudit(); renderDetail();
+  renderHeader(); renderNext(); renderProgress(); renderClock(); renderDonut(); renderRows(); renderAudit(); renderDetail();
 }
+
+// Plain-language groups for non-technical readers (the drawer keeps the exact status).
+const GROUPS = [
+  { k: "todo", name: "Not fixed yet", color: "#ff4d5e", st: ["detected", "affected"] },
+  { k: "fixing", name: "Fixing now", color: "#4aa3ff", st: ["fixing"] },
+  { k: "ok", name: "Needs your OK", color: "#b48cff", st: ["awaiting_approval"] },
+  { k: "person", name: "Needs a person", color: "#ffa42b", st: ["needs_human"] },
+  { k: "fixed", name: "Fixed", color: "#2ed47a", st: ["fixed"] },
+];
+const groupOf = (f) => GROUPS.find((g) => g.st.includes(f.status)) || GROUPS[0];
+const ROW_TEXT = { todo: "Not fixed yet", fixing: "Fixing now…", ok: "Needs your OK", person: "Needs a person", fixed: "Fixed ✓" };
+const ROW_PILL = { todo: "s-todo", fixing: "s-fixing", ok: "s-awaiting_approval", person: "s-needs_human", fixed: "s-fixed" };
+function area(f) {
+  const t = `${f.playbook || ""} ${f.category || ""}`;
+  if (/ssh/i.test(t)) return "Remote login (SSH)";
+  if (/maria|mysql|postgres|db-/i.test(t) || f.layer === "in-cluster") return "Database";
+  if (/cert/i.test(t) || f.layer === "identity") return "Certificate";
+  if (/image|old-library/i.test(t)) return "Outdated software";
+  if (f.layer === "application") return "App code";
+  if (/plaintext/.test(t)) return "Website (no encryption)";
+  return "Website encryption";
+}
+const PROBLEM = {
+  "tls12-rsa-kex": "Old encryption: recorded traffic can be decrypted later",
+  "classical-kex": "Not safe against future quantum computers",
+  plaintext: "Data is sent without encryption",
+  "cert-quantum": "Certificate is not quantum-safe yet",
+  "cert-expiring": "Certificate expires soon",
+  "old-library": "Software too old for quantum-safe encryption",
+};
 
 function renderHeader() {
   const st = S.status || {};
   const on = !!(st.agent && st.agent.online);
   $("agentDot").className = "dot " + (on ? "on" : "off");
   const ai = (st.agent && st.agent.info) || {};
-  $("agentTxt").textContent = on ? "online" : "offline";
+  $("agentTxt").textContent = on ? "Agent connected" : "Agent offline";
   $("restoreBtn").style.display = on && ai.lab ? "" : "none";
-  $("agentInfo").textContent = on && (ai.host || ai.openssl) ? `${ai.host || ""}${ai.openssl ? " · OpenSSL " + ai.openssl : ""}` : "";
+  $("agentInfo").textContent = on && ai.host ? `on ${ai.host}` : "";
+  $("agentInfo").title = ai.openssl ? `OpenSSL ${ai.openssl}` : "";
   const kill = !!st.kill_switch;
-  $("killTxt").textContent = kill ? "ON (fixes paused)" : "off";
-  $("killTxt").style.color = kill ? "var(--red)" : "";
-  const kb = $("killBtn");
-  kb.textContent = kill ? "Kill switch ON: release" : "Kill switch";
-  kb.className = "btn " + (kill ? "kill-on" : "");
-  $("scanTxt").textContent = st.scanned_at ? `${ago(st.scanned_at)} (${clockTime(st.scanned_at)})` : "never";
-  $("tokenBtn").textContent = lsGet(TOKEN_KEY) ? "admin token ✓" : "admin token";
+  $("killBtn").innerHTML = kill ? "Resume fixes<small>Fixes are paused right now</small>" : "Pause all fixes<small>Emergency stop: nothing gets changed until you resume</small>";
+  $("killBtn").className = "btn " + (kill ? "kill-on" : "");
+  $("scanTxt").textContent = st.scanned_at ? ago(st.scanned_at) : "never";
+  $("tokenBtn").innerHTML = (lsGet(TOKEN_KEY) ? "Admin token ✓" : "Admin token") + "<small>Needed only if the controller asks for one</small>";
+}
+
+// ---------- progress (what is running, how long, what is done) ----------
+const lastEv = (name) => { for (let i = S.audit.length - 1; i >= 0; i--) if (S.audit[i].event === name) return S.audit[i]; return null; };
+function typical(startEv, endEv, fallback) {  // how long this took last time, from the audit log
+  let start = null, best = null;
+  for (const e of S.audit) {
+    if (e.event === startEv) start = e.ts;
+    else if (e.event === endEv && start) { best = e.ts - start; start = null; }
+  }
+  if (best && best > 1) { typical.known = true; return Math.round(best); }
+  typical.known = false; return fallback;
+}
+function busy() {
+  const st = S.status || {}, d = S.drill || {};
+  const q = st.queued_tasks || 0;
+  if (d.started && !d.ended) {
+    const ids = ((lastEv("drill_started") || {}).findings) || S.findings.map((f) => f.id);
+    const dd = lastEv("drill_done");
+    return { kind: "drill", since: d.started, est: Math.max(Math.round((dd && dd.time_to_safe) || 10), 3), known: !!dd, ids };
+  }
+  const rr = lastEv("lab_restore_requested"), rd = lastEv("lab_restored") || lastEv("lab_restore_failed");
+  if (rr && (!rd || rd.ts < rr.ts) && Date.now() / 1000 - rr.ts < 180) return { kind: "restore", since: rr.ts, est: typical("lab_restore_requested", "lab_restored", 15), known: typical.known, q };
+  const sr = lastEv("scan_requested"), sd = lastEv("scan");
+  if (sr && (!sd || sd.ts < sr.ts) && Date.now() / 1000 - sr.ts < 300) return { kind: "scan", since: sr.ts, est: typical("scan_requested", "scan", 20), known: typical.known, q };
+  if (d.dry_run && q) return { kind: "preview", since: S.previewAt || Date.now() / 1000, est: 20, q };
+  return null;
+}
+function progressHtml(b) {
+  const el = Math.max(0, Date.now() / 1000 - b.since);
+  const row = (state, text, res) => `<li class="${state}"><span class="ic">${state === "done" ? "✓" : state === "now" ? "●" : "○"}</span>${esc(text)}${res ? `<span class="res">${esc(res)}</span>` : ""}</li>`;
+  let pct, items;
+  if (b.kind === "drill") {
+    const fs = b.ids.map((id) => S.findings.find((f) => f.id === id)).filter(Boolean);
+    const done = fs.filter((f) => !["fixing", "affected", "detected"].includes(f.status)).length;
+    pct = fs.length ? Math.max(done / fs.length, Math.min(el / b.est, .95) * .5) : 0;
+    items = fs.map((f) => {
+      const what = `${area(f)} on ${f.workload}`;
+      if (f.status === "fixed") return row("done", what, "fixed ✓");
+      if (f.status === "awaiting_approval") return row("done", what, "tested, needs your OK");
+      if (f.status === "needs_human") return row("done", what, "handed to a person");
+      if (f.status === "fixing") return row("now", what, f.level === "ask" ? "trying on a safe copy…" : "applying and checking…");
+      return row("", what, "waiting");
+    }).join("");
+    b.doneTxt = `${done} of ${fs.length} done`;
+  } else {
+    pct = Math.min(el / b.est, .95);
+    const p = !b.q;  // the agent has picked the task up
+    const work = { scan: "Testing every service with a real connection", restore: "Putting the weak settings back", preview: "Working out each change (nothing is applied)" }[b.kind];
+    const last = { scan: "Showing the results", restore: "Checking the servers again", preview: "Showing the changes" }[b.kind];
+    items = row("done", "Request sent to the agent") + row(p ? "done" : "now", p ? "Agent started" : "Waiting for the agent to pick it up")
+      + row(p ? "now" : "", work) + row("", last);
+  }
+  const left = Math.round(b.est - el);
+  const leftTxt = left > 0 ? `about ${left} s left` : "taking a bit longer than usual…";
+  return `<div class="prog"><div class="time"><span>${Math.floor(el)} s so far${b.doneTxt ? " · " + b.doneTxt : ""}</span><span>${leftTxt}</span></div>
+    <div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>
+    <div style="color:var(--dim);font-size:13px">Usually takes about ${b.est} s${b.known ? " (based on last time)" : ""}</div>
+    <ul>${items}</ul></div>`;
+}
+function renderProgress() {
+  const b = busy();
+  $("progress").innerHTML = b ? progressHtml(b) : "";
+}
+
+// The one thing to do now, in plain words.
+function nextStep() {
+  const b = busy();
+  if (b && b.kind === "scan") return { step: 1, title: "Checking your servers…", text: "Nothing is changed. You can leave this page open; it updates by itself." };
+  if (b && b.kind === "restore") return { step: 1, title: "Restoring the weak lab…", text: "Undoing every fix on the lab servers, then checking them again." };
+  if (b && b.kind === "preview") return { step: 2, title: "Preparing a preview…", text: "Working out each change. Nothing is applied." };
+  const st = S.status || {}, d = S.drill || {}, fs = S.findings;
+  const n = (k) => fs.filter((f) => groupOf(f).k === k).length;
+  const todo = fs.filter((f) => groupOf(f).k === "todo"), fixable = todo.filter((f) => f.level !== "never").length;
+  const s = (x, w) => `${x} ${w}${x === 1 ? "" : "s"}`;
+  if (!(st.agent && st.agent.online))
+    return { step: 1, title: "The agent is not connected", text: "Start the agent on your server. This page updates by itself once it connects." };
+  if (d.started && !d.ended)
+    return { step: 2, title: "Fixing now…", text: "Safe fixes are applied and checked with a real connection test. Risky ones are tested on a copy first. This takes a few seconds." };
+  if (!st.scanned_at && !fs.length)
+    return { step: 1, title: "Start by checking your servers", text: "We look for encryption that a future quantum computer could break. Checking changes nothing.", btn: ["scan", "Check my servers"] };
+  if (n("ok"))
+    return { step: 3, title: `${s(n("ok"), "fix")} ${n("ok") === 1 ? "needs" : "need"} your OK`, text: "Each one was tested on a safe copy of the server and works. Look at the change, then approve or reject it.", btn: ["review", "Review now"] };
+  if (fixable)
+    return { step: 2, title: `We found ${s(todo.length, "problem")}. ${fixable === todo.length ? (fixable === 1 ? "It" : "All") : fixable} can be fixed for you.`,
+      text: "Safe fixes go live and are checked right away (undone if the check fails). Risky ones wait for your OK. The rest get clear steps for a person.", btn: ["drill", "Fix them"] };
+  if (todo.length || n("person"))
+    return { step: 3, title: `${s(todo.length + n("person"), "item")} ${todo.length + n("person") === 1 ? "needs" : "need"} a person`, text: "The agent can't change these safely by itself. Click each one below to see what to do.", btn: ["scan", "Check again"], quiet: true };
+  return { step: 3, done: true, title: fs.length ? "All fixed ✓" : "All clear ✓", text: fs.length ? "Every problem found was fixed and proven with a real connection test." : "No weak encryption found.", btn: ["scan", "Check again"], quiet: true };
+}
+
+function renderNext() {
+  const x = nextStep(), st = S.status || {};
+  $("steps").innerHTML = ["1  Check", "2  Fix", "3  Review"].map((t, i) =>
+    `<span class="${i + 1 === x.step && !x.done ? "now" : i + 1 < x.step || x.done ? "past" : ""}">${i + 1 < x.step || x.done ? "✓ " : ""}${t}</span>`).join("");
+  $("nextTitle").textContent = x.title;
+  $("nextText").textContent = x.text;
+  const key = x.btn ? x.btn.join("|") + x.quiet : "";
+  if ($("nextBtns").dataset.key !== key) {
+    $("nextBtns").dataset.key = key;
+    $("nextBtns").innerHTML = x.btn ? `<button class="btn big ${x.quiet ? "" : "primary"}" data-act="${x.btn[0]}">${esc(x.btn[1])}</button>` : "";
+  }
+  const paused = st.kill_switch ? `<div class="paused">Fixes are paused. Nothing on your servers will be changed. <button class="btn" data-act="kill">Resume fixes</button></div>` : "";
+  if ($("pausedNote").innerHTML !== paused) $("pausedNote").innerHTML = paused;
+}
+
+function renderDonut() {
+  const fs = S.findings, total = fs.length;
+  const counts = GROUPS.map((g) => fs.filter((f) => groupOf(f) === g).length);
+  const R = 62, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcs = total ? GROUPS.map((g, i) => {
+    const len = (counts[i] / total) * C; if (!len) return "";
+    const a = `<circle r="${R}" cx="80" cy="80" fill="none" stroke="${g.color}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(g.name)}: ${counts[i]}</title></circle>`;
+    off += len; return a;
+  }).join("") : `<circle r="${R}" cx="80" cy="80" fill="none" stroke="#263247" stroke-width="22"/>`;
+  const fixed = counts[GROUPS.findIndex((g) => g.k === "fixed")];
+  const center = total ? `<text x="80" y="78" text-anchor="middle" fill="#e8edf5" font-size="34" font-weight="800">${fixed}/${total}</text><text x="80" y="102" text-anchor="middle" fill="#8b98ad" font-size="15">fixed</text>`
+    : `<text x="80" y="86" text-anchor="middle" fill="#8b98ad" font-size="16">no problems</text>`;
+  $("donut").innerHTML = `<svg class="donut" width="170" height="170" viewBox="0 0 160 160" role="img" aria-label="${fixed} of ${total} fixed">${arcs}${center}</svg>
+    <div class="legend">${GROUPS.map((g, i) => `<button data-filter="${g.k}" class="${S.filter === g.k ? "on" : ""}${counts[i] ? "" : " zero"}" title="Show only: ${esc(g.name)}"><span class="sw" style="background:${g.color}"></span>${esc(g.name)}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
 }
 
 function renderClock() {
@@ -376,29 +575,18 @@ function renderClock() {
   const big = $("clockBig"), lab = $("clockLabel"), head = $("clockHead");
   const title = (S.drills.find((x) => x.id === d.name) || {}).title;
   $("drillName").textContent = d.name ? `Last drill: ${title || d.name}${d.dry_run ? " (dry run)" : ""}` : "";
-  head.textContent = d.headline || "";
+  head.textContent = d.started && d.ended ? d.headline || "" : "";
   if (d.started && !d.ended) {
     const el = (d.elapsed || 0) + (Date.now() - S.drillFetchedAt) / 1000;
-    lab.textContent = "Drill running"; big.textContent = fmtSecs(el); big.className = "big running";
+    lab.textContent = "Fixing…"; big.textContent = fmtSecs(el); big.className = "big running";
   } else if (d.started && d.ended) {
-    lab.textContent = "Time-to-Safe"; big.textContent = fmtSecs(d.time_to_safe); big.className = "big done";
+    lab.textContent = "Time to safe"; big.textContent = fmtSecs(d.time_to_safe); big.className = "big done";
   } else if (d.dry_run) {
-    lab.textContent = "Dry run"; big.textContent = "plans"; big.className = "big";
-    head.textContent = "No changes made. Open a finding to see its diff.";
+    lab.textContent = "Preview"; big.textContent = "plans"; big.className = "big";
+    head.textContent = "Nothing changed. Click a problem to see its change.";
   } else {
-    lab.textContent = "Ready"; big.textContent = "--"; big.className = "big";
+    lab.textContent = "Time to safe"; big.textContent = "--"; big.className = "big";
   }
-}
-
-function renderCounts() {
-  const st = S.status || {}, c = st.counts || {};
-  const keys = STATUS_ORDER.concat(Object.keys(c).filter((k) => !STATUS_ORDER.includes(k)));
-  $("counts").innerHTML = keys.map((k) =>
-    `<div class="tile" style="border-top-color:${STATUS_COLOR[k] || "#5d6a80"}"><div class="n">${c[k] || 0}</div><div class="k">${esc(label(k))}</div></div>`
-  ).join("") + (st.queued_tasks != null ? `<div class="tile"><div class="n">${st.queued_tasks}</div><div class="k">queued tasks</div></div>` : "");
-  const sev = st.open_by_severity || {};
-  const sk = Object.keys(sev).sort((a, b) => (SEV_ORDER.indexOf(a) + 99) % 99 - (SEV_ORDER.indexOf(b) + 99) % 99);
-  $("sevrow").innerHTML = "Open by severity: " + (sk.length ? sk.map((k) => `<span class="sev ${esc(k)}">${esc(k)} ${sev[k]}</span>`).join("") : "<span>none open</span>");
 }
 
 function moscaCell(m) {
@@ -407,22 +595,23 @@ function moscaCell(m) {
   return m.at_risk ? `<span class="mosca" title="${esc(tip)}">⚠ AT RISK</span>` : `<span class="mosca no" title="${esc(tip)}">ok</span>`;
 }
 
+const ROW_ORDER = ["ok", "todo", "fixing", "person", "fixed"];
 function renderRows() {
-  const f = S.findings;
-  $("findCount").textContent = f.length ? `(${f.length})` : "";
-  if (!f.length) { $("rows").innerHTML = `<tr><td colspan="9" class="empty">No findings yet. Press <b>Scan</b>.</td></tr>`; return; }
+  const all = S.findings;
+  const g = GROUPS.find((x) => x.k === S.filter);
+  const f = all.filter((x) => !S.filter || groupOf(x).k === S.filter)
+    .sort((a, b) => ROW_ORDER.indexOf(groupOf(a).k) - ROW_ORDER.indexOf(groupOf(b).k) || ((b.cvss || {}).score || 0) - ((a.cvss || {}).score || 0));
+  $("findCount").textContent = all.length ? `(${all.length})` : "";
+  $("filterChip").innerHTML = g ? `showing: ${esc(g.name)} <button data-filter="">show all ✕</button>` : "";
+  if (!all.length) { $("rows").innerHTML = `<tr><td colspan="4" class="empty">${busy() ? "Checking… results show up here." : "Nothing yet. Press <b>Check my servers</b> above."}</td></tr>`; return; }
+  if (!f.length) { $("rows").innerHTML = `<tr><td colspan="4" class="empty">Nothing here right now.</td></tr>`; return; }
   $("rows").innerHTML = f.map((x) => {
-    const c = x.cvss || {};
+    const c = x.cvss || {}, gk = groupOf(x).k;
     return `<tr data-id="${esc(x.id)}" class="st-${esc(x.status)}${x.id === S.selected ? " sel" : ""}">
-      <td><span class="dot ${esc(x.risk)}" title="risk: ${esc(x.risk)}"></span></td>
-      <td class="title">${esc(x.title)}<small>${esc(x.endpoint || x.category)}</small></td>
-      <td><span class="pill s-${esc(x.status)}" title="${esc(STATUS_HELP[x.status] || "")}">${esc(label(x.status))}</span></td>
-      <td><span class="badge lv-${esc(x.level)}" title="${esc(LEVEL_HELP[x.level] || "")}">${esc(x.level)}</span></td>
-      <td class="wl">${esc(x.workload)}</td>
-      <td>${esc(layerLabel(x))}</td>
-      <td class="cvss"><b>${c.score != null ? Number(c.score).toFixed(1) : "-"}</b><span>${esc(c.severity || "")}</span></td>
-      <td class="asset">${esc(x.asset || "-")}</td>
-      <td>${moscaCell(x.mosca)}</td>
+      <td><span class="dot ${esc(x.risk)}"></span></td>
+      <td class="title">${esc(area(x))} <span style="color:var(--muted);font-weight:400">on ${esc(x.workload)}</span><small style="font-family:inherit">${esc(PROBLEM[x.category] || x.title)}</small></td>
+      <td><span class="pill ${ROW_PILL[gk]}" title="${esc(STATUS_HELP[x.status] || "")}">${esc(ROW_TEXT[gk])}</span></td>
+      <td>${c.severity && x.status !== "fixed" ? `<span class="sev ${esc(c.severity)}">${esc(c.severity)}</span>` : `<span style="color:var(--dim)">-</span>`}</td>
     </tr>`;
   }).join("");
 }
@@ -547,30 +736,36 @@ $("tokenBtn").onclick = () => {
   const t = prompt("Admin token (sent as X-Admin-Token). Leave empty to clear.", lsGet(TOKEN_KEY) || "");
   if (t !== null) { lsSet(TOKEN_KEY, t.trim() || null); renderHeader(); poll(); }
 };
-document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
+document.addEventListener("click", (e) => {
+  const fb = e.target.closest("[data-filter]");
+  if (fb) { S.filter = fb.dataset.filter && S.filter !== fb.dataset.filter ? fb.dataset.filter : null; renderDonut(); renderRows(); return; }
+  const b = e.target.closest("[data-act]");
+  if (!b) { if (!e.target.closest("#moreMenu")) $("moreMenu").open = false; return; }
   const drill = $("drillPick").value;
+  if (b.closest("#moreMenu")) $("moreMenu").open = false;
   switch (b.dataset.act) {
-    case "scan": return act(b, () => api("POST", "/scan"), "Scan requested");
-    case "dryrun": return act(b, () => api("POST", "/dryrun", { drill }), (r) => `Dry run: ${(r.findings || []).length} findings planned`);
+    case "scan": return act(b, () => api("POST", "/scan"), "Checking your servers…");
+    case "review": { const f = S.findings.find((x) => x.status === "awaiting_approval"); return f && openDetail(f.id); }
+    case "dryrun": S.previewAt = Date.now() / 1000; return act(b, () => api("POST", "/dryrun", { drill }), (r) => `Preview: ${(r.findings || []).length} changes being prepared. Nothing is applied.`);
     case "drill": return act(b, () => api("POST", "/drill", { drill }), drillMsg);
     case "kill": {
       const on = !(S.status && S.status.kill_switch);
-      return act(b, () => api("POST", "/killswitch", { on }), on ? "Kill switch ON: fixes paused" : "Kill switch released");
+      return act(b, () => api("POST", "/killswitch", { on }), on ? "All fixes paused" : "Fixes resumed");
     }
     case "restore":
-      if (!confirm("Restore the weak lab? This undoes every fix on the lab servers (weak configs back), clears the findings and rescans.")) return;
+      if (!confirm("Restore the weak lab? This undoes every fix on the lab servers (weak settings back), clears this page and checks again.")) return;
       closeDetail();
-      return act(b, () => api("POST", "/lab/restore"), "Restoring weak lab: findings come back after the rescan (~20 s)");
+      return act(b, () => api("POST", "/lab/restore"), "Restoring the weak lab…");
     case "reset":
-      if (!confirm("Reset the controller? This clears the findings, the drill and the audit log in this dashboard. Fixes already applied on the servers stay (use Restore weak lab to undo them).")) return;
+      if (!confirm("Clear this page? It forgets the findings and history shown here. Fixes already made on the servers stay (use Restore weak lab to undo them).")) return;
       closeDetail();
-      return act(b, () => api("POST", "/reset"), "Controller reset");
+      return act(b, () => api("POST", "/reset"), "Page cleared");
   }
-}));
+});
 
 // live clock + countdown between polls
 setInterval(() => { if (S.drill && S.drill.started && !S.drill.ended) renderClock(); tickCountdown(); }, 100);
-setInterval(() => { if (S.status) $("scanTxt").textContent = S.status.scanned_at ? `${ago(S.status.scanned_at)} (${clockTime(S.status.scanned_at)})` : "never"; }, 1000);
+setInterval(() => { if (S.status) { $("scanTxt").textContent = S.status.scanned_at ? ago(S.status.scanned_at) : "never"; renderProgress(); } }, 500);
 setInterval(poll, POLL_MS);
 loadDrills();
 poll();
