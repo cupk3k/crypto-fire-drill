@@ -24,11 +24,17 @@ def make(t: Target, playbook: str, observed: dict, source: dict | None = None, e
     if report and extra_report:
         report = f"{extra_report} {report}"
     level = pb["level"]
-    if t.kind == "docker" and pb.get("edits") and not t.config_source:
+    if t.kind == "docker" and pb.get("edits") and not t.config_path:
+        level = "never"
+        report = (f"{pb.get('why', '')} Found by handshake on {t.image or t.name} port {t.container_port}; "
+                  f"the server config was not located, so apply this change by hand.").strip()
+    elif t.kind == "docker" and pb.get("edits") and not t.config_source:
         # config is baked into the image: an in-container edit is lost on the next restart
         level = "never"
         report = (f"{pb.get('why', '')} Config {t.config_path} is inside the image, so a live edit would not survive "
                   f"a restart. Apply this change in the Dockerfile or mount the config, then redeploy.").strip()
+    if t.kind == "docker" and t.service == "apache" and level == "auto":
+        level = "ask"  # Apache exits on a bad SSL value and takes the container down: shadow-test it first
     return {
         "id": f"{t.name}:{playbook}",
         "layer": pb["layer"], "category": pb["category"], "title": pb["title"],
@@ -95,10 +101,14 @@ def _http(t: Target) -> list[dict] | None:
     if not p.get("http") or p.get("redirects_to_https"):
         return []
     bind = t.extra.get("bind", "")
-    local = bind.startswith(LOOPBACK)
+    local = bind.startswith(LOOPBACK) or bind == "docker-network"
     obs = {"status": p.get("status"), "server": p.get("server"), "bind": bind, "process": t.extra.get("process")}
-    note = ("Listening on loopback only: reachable from this machine, lower risk."
-            if local else f"Listening on {bind or 'all interfaces'}: reachable from the network.")
+    if bind == "docker-network":
+        note = "Not published: reachable only from this host and other containers, lower risk."
+    elif local:
+        note = "Listening on loopback only: reachable from this machine, lower risk."
+    else:
+        note = f"Listening on {bind or 'all interfaces'}: reachable from the network."
     return [make(t, "plaintext-http", obs, extra_report=note, risk="orange" if local else "red")]
 
 

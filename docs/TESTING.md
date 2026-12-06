@@ -103,6 +103,27 @@ It does, in order, printing PASS / FAIL for each check:
 
 The last line says `RESULT: N passed, M failed`. **Send the whole output to Jing** if anything fails, plus `/tmp/cfd-test/agent.log`.
 
+# Step 2b: the VM already runs its own containers (web, TLS, SSH, database)
+
+Don't run `kali-test.sh` there: its fake Apache lab needs ports 443/8443, which your containers already hold (it now stops with "port 443 or 8443 is already taken"). Scan what is running instead:
+
+```bash
+sudo sh lab/docker-test.sh
+```
+
+It lists your containers, starts the controller and agent, scans, and shows the planned fixes as diffs. **It changes nothing.** The agent checks every port of every container, published or not, and identifies each by handshake (SSH banner, MySQL greeting, TLS, HTTP), so custom image names don't matter. What it can fix depends on what it finds:
+
+| Found | Result |
+|---|---|
+| nginx or Apache, config mounted from the host | fix planned (Apache: shadow test first, then approval) |
+| config baked into the image | report: change the Dockerfile |
+| TLS on a server we don't recognise | report with the exact change to make |
+| SSH (OpenSSH) | key exchange fix if `sshd_config` is mounted, else report |
+| MariaDB / MySQL / Postgres | report: TLS on or off |
+| plain HTTP | report (orange if only reachable inside Docker or on 127.0.0.1) |
+
+To apply the safe fixes for real (live, with rollback): `sudo CFD_DRILL=1 sh lab/docker-test.sh`, or press Drill in the dashboard.
+
 # Step 3: run it again / reset
 
 The test script resets the lab itself, so you can run it again any time:

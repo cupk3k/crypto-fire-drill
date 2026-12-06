@@ -60,6 +60,17 @@ if [ "${1:-}" = reset ]; then
   echo "lab reset to weak state"; exit 0
 fi
 
+# Ports the fake lab needs. Something else on them (often Docker's docker-proxy) makes Apache fail to start.
+if command -v ss >/dev/null; then
+  clash=$(ss -ltnpH 2>/dev/null | grep -E ':(443|8443) ' | grep -v apache2 || true)
+  if [ -n "$clash" ]; then
+    echo "port 443 or 8443 is already taken:" >&2; echo "$clash" >&2
+    echo "This VM already runs its own services (e.g. Docker containers): scan those instead with" >&2
+    echo "  sudo sh lab/docker-test.sh" >&2
+    exit 1
+  fi
+fi
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq apache2 openssl openssh-server ssh-audit iproute2 python3 python3-venv git curl postgresql >/dev/null

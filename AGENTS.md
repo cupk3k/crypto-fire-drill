@@ -16,7 +16,8 @@ Safety levels per playbook:
 - One-line install: `install.sh` runs the agent image with the Docker socket. Docker mode is built and tested (agent on host and as a container).
 - Bare-metal mode built: agent runs on the host (`CFD_MODE=auto|host`), finds apache2/nginx/sshd/postgres/mariadb via `ss`, and flags any other listening port that answers plain HTTP, Apache vhosts via `apache2ctl -S`, edits /etc files in place with backups in /var/lib/cfd/backups. Apache fixes are pre-flighted on a shadow Apache (configtest misses bad SSL values).
 - **Team test box: Kali VM on a Windows laptop, Apache from apt.** Run `sudo sh lab/kali-test.sh` (guide: `docs/TESTING.md` / `docs/TESTING.pdf`). Focus: layers 5-6 (TLS/SSH). Layer 7 (app code) comes later via `POST /findings/import`.
-- macOS / Windows servers: roadmap. Apache-in-Docker: next.
+- Docker discovery identifies every container port by handshake (published or not), so unknown images are still scanned (report-only when the config isn't located). Apache-in-Docker: found and fixed via shadow + approval (never auto). `lab/docker-test.sh` scans a VM's existing containers without building the fake lab.
+- macOS / Windows servers: roadmap.
 
 ## Layout
 - `contract/finding.schema.json` — the shared finding format. Dashboard and bot must read only this shape.

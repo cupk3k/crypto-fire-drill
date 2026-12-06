@@ -29,7 +29,7 @@ class Target:
     name: str
     host: str
     port: int
-    protocol: str  # tls | ssh | postgres
+    protocol: str  # tls | ssh | postgres | mysql | http
     asset: Optional[str] = None
     shelf_life_years: float = 0
     kind: str = "docker"  # docker | host | k8s
@@ -248,10 +248,53 @@ def host_source(info: dict, path: str) -> Optional[str]:
 def _service(info: dict) -> Optional[str]:
     image = (info.get("Config", {}).get("Image") or "").lower()
     cmd = " ".join((info.get("Config", {}).get("Entrypoint") or []) + (info.get("Config", {}).get("Cmd") or [])).lower()
-    for name, keys in (("nginx", ("nginx",)), ("postgres", ("postgres",)), ("sshd", ("sshd", "openssh")),
-                       ("mariadb", ("mariadb", "mysql"))):
+    for name, keys in (("nginx", ("nginx",)), ("apache", ("httpd", "apache")), ("postgres", ("postgres",)),
+                       ("sshd", ("sshd", "openssh")), ("mariadb", ("mariadb", "mysql"))):
         if any(k in image or k in cmd for k in keys):
             return name
+    return None
+
+
+def container_ports(info: dict) -> list[int]:
+    """Every TCP port the container exposes or publishes."""
+    keys = set((info.get("Config", {}).get("ExposedPorts") or {}).keys())
+    keys |= set((info.get("NetworkSettings", {}).get("Ports") or {}).keys())
+    return sorted({int(k.split("/")[0]) for k in keys if k.endswith("/tcp") and k.split("/")[0].isdigit()})
+
+
+def bind_of(info: dict, cport: int) -> str:
+    """Where the port is reachable from: the published host address, or only inside Docker networks."""
+    binds = (info.get("NetworkSettings", {}).get("Ports") or {}).get(f"{cport}/tcp") or []
+    return next((b.get("HostIp") or "0.0.0.0" for b in binds if b.get("HostPort")), DOCKER_ONLY)
+
+
+DOCKER_ONLY = "docker-network"
+
+
+def sniff(host: str, port: int) -> Optional[str]:
+    """What protocol answers on this port, by talking to it (image names lie). ssh | mysql | postgres | tls | http."""
+    import socket
+    data = b""
+    try:
+        with socket.create_connection((host, port), timeout=2) as s:
+            s.settimeout(1.5)
+            try:
+                data = s.recv(64)
+            except socket.timeout:
+                pass
+    except OSError:
+        return None
+    if data.startswith(b"SSH-"):
+        return "ssh"
+    if len(data) > 4 and data[4] in (10, 0xFF):  # MySQL / MariaDB server greeting (or "host not allowed")
+        return "mysql"
+    if port == 5432:
+        return "postgres"
+    from .probes import http, tls
+    if not data and tls.handshake(host, port)["ok"]:
+        return "tls"
+    if http.probe(host, port).get("http"):
+        return "http"
     return None
 
 
@@ -264,35 +307,51 @@ def _docker() -> list[Target]:
             continue
         info = dockerapi.inspect(c["Id"])
         svc = _service(info)
-        if not svc:
-            continue
         name = info["Name"].lstrip("/")
         base = dict(asset=labels.get(A + "asset"), kind="docker", container=name, image=info["Config"]["Image"],
-                    service=svc, shelf_life_years=float(labels.get(A + "shelf-life-years", DEFAULT_SHELF)))
+                    shelf_life_years=float(labels.get(A + "shelf-life-years", DEFAULT_SHELF)))
+        found: list[Target] = []
+
+        def add(cport: int, proto: str, service: Optional[str], **kw) -> None:
+            ep = published(info, cport)
+            if ep:
+                found.append(Target(name=name if not found else f"{name}-{cport}", host=ep[0], port=ep[1],
+                                    protocol=proto, service=service, container_port=cport,
+                                    extra={"bind": bind_of(info, cport)}, **base, **kw))
+
+        # 1. known web servers: find the config file behind each TLS port, so we can fix it
         if svc == "nginx":
             code, dump = dockerapi.exec_(name, "nginx -T 2>/dev/null")
-            for i, (cport, path) in enumerate(nginx_ssl_files(dump).items()):
+            for cport, path in nginx_ssl_files(dump).items():
+                add(cport, "tls", "nginx", config_path=path, config_source=host_source(info, path),
+                    reload="nginx -s reload")
+        elif svc == "apache":
+            code, dump = dockerapi.exec_(name, "apachectl -S 2>&1 || httpd -S 2>&1")
+            for cport, path in apache_vhosts(dump).items():
                 ep = published(info, cport)
-                if ep:
-                    out.append(Target(name=name if i == 0 else f"{name}-{cport}",
-                                      host=ep[0], port=ep[1], protocol="tls", config_path=path,
-                                      config_source=host_source(info, path), container_port=cport,
-                                      reload="nginx -s reload", **base))
-        elif svc == "sshd":
-            ep = published(info, 22)
-            path = "/etc/ssh/sshd_config"
-            if ep:
-                out.append(Target(name=name, host=ep[0], port=ep[1], protocol="ssh", config_path=path,
-                                  config_source=host_source(info, path), container_port=22,
-                                  reload="kill -HUP $(cat /var/run/sshd.pid 2>/dev/null || echo 1)", **base))
-        elif svc == "postgres":
-            ep = published(info, 5432)
-            if ep:
-                out.append(Target(name=name, host=ep[0], port=ep[1], protocol="postgres", container_port=5432, **base))
-        elif svc == "mariadb":
-            ep = published(info, 3306)
-            if ep:
-                out.append(Target(name=name, host=ep[0], port=ep[1], protocol="mysql", container_port=3306, **base))
+                if ep and sniff(*ep) == "tls":
+                    add(cport, "tls", "apache", config_path=path, config_source=host_source(info, path),
+                        reload="(apachectl -t && apachectl -k graceful) || (httpd -t && httpd -k graceful)")
+        # 2. every other port: identify it by handshake
+        done = {t.container_port for t in found}
+        for cport in container_ports(info):
+            if cport in done:
+                continue
+            ep = published(info, cport)
+            proto = sniff(*ep) if ep else None
+            if proto == "ssh":
+                path = "/etc/ssh/sshd_config"
+                add(cport, "ssh", "sshd", config_path=path, config_source=host_source(info, path),
+                    reload="kill -HUP $(cat /var/run/sshd.pid 2>/dev/null || echo 1)")
+            elif proto == "mysql":
+                add(cport, "mysql", "mariadb")
+            elif proto == "postgres":
+                add(cport, "postgres", "postgres")
+            elif proto == "tls":
+                add(cport, "tls", svc if svc in ("nginx", "apache") else None)  # config not located: report only
+            elif proto == "http":
+                add(cport, "http", "http")
+        out += found
     return out
 
 
