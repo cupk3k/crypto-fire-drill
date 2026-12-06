@@ -1,0 +1,15 @@
+id: nginx-hybrid-group
+level: auto
+category: classical-kex
+layer: transport
+title: TLS key exchange is classical only (no hybrid post-quantum group)
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration", "WSTG-CRYP-01"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H"
+why: Recorded traffic can be decrypted later by a quantum computer (harvest now, decrypt later).
+edits:
+  - match: '^\s*ssl_ecdh_curve\s+[^;]*;'
+    replace: 'ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;'
+    insert_after: '^\s*ssl_certificate_key\s+[^;]*;'
+verify:
+  - tls_group: X25519MLKEM768
+  - tls_fallback_group: X25519

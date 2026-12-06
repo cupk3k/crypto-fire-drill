@@ -1,0 +1,10 @@
+id: cert-report
+level: never
+category: cert-quantum
+layer: identity
+title: Certificate uses a classical key (RSA/ECDSA)
+owasp: ["A04:2025 Cryptographic Failures", "A07:2025 Authentication Failures"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N/E:U"
+report: >-
+  Plan reissue with the CA once ML-DSA certificates are supported by clients. Not urgent for recorded
+  traffic (forging needs a live quantum attack), but inventory it now.

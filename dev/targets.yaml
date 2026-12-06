@@ -1,0 +1,12 @@
+# Static targets for local runs (TARGETS_FILE). Paths are relative to this file.
+targets:
+  - {name: edge, host: localhost, port: 8443, protocol: tls, asset: patient portal traffic, shelf_life_years: 25,
+     config_file: live/edge.conf, docker_container: cfd-edge, reload: "nginx -s reload"}
+  - {name: internal-api, host: localhost, port: 9443, protocol: tls, asset: lab results API, shelf_life_years: 25,
+     config_file: live/internal-api.conf, docker_container: cfd-internal-api, reload: "nginx -s reload"}
+  - {name: reports, host: localhost, port: 10443, protocol: tls, asset: monthly reports, shelf_life_years: 7,
+     config_file: live/reports.conf, docker_container: cfd-reports, reload: "nginx -s reload"}
+  - {name: bastion, host: localhost, port: 2222, protocol: ssh, asset: admin sessions, shelf_life_years: 5,
+     config_file: live/sshd_config, docker_container: cfd-bastion, reload: "kill -HUP 1"}
+  - {name: patient-db, host: localhost, port: 5433, protocol: postgres, asset: patient records, shelf_life_years: 25,
+     docker_container: cfd-patient-db}

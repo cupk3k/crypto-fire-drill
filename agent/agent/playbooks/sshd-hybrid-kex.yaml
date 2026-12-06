@@ -1,0 +1,14 @@
+id: sshd-hybrid-kex
+level: auto
+category: classical-kex
+layer: transport
+title: SSH key exchange is classical only
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U"
+why: Admin sessions recorded today can be decrypted later by a quantum computer.
+edits:
+  - match: '^\s*KexAlgorithms\s+.*$'
+    replace: 'KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256'
+    append: true
+verify:
+  - ssh_kex: mlkem768x25519-sha256

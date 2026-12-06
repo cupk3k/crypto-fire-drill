@@ -1,0 +1,68 @@
+# Crypto Fire Drill agent. Least privilege: only the clinicq namespace, no cluster-wide rights,
+# no inbound ports (it polls the controller).
+apiVersion: v1
+kind: Namespace
+metadata: {name: cfd-system}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: cfd-agent, namespace: cfd-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: cfd-agent, namespace: clinicq}
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, create, delete, patch]        # create/delete only for <dep>-shadow
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, create, delete]               # new copies; the original is never edited
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, get]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]                             # read-only commands: nginx -V, openssl version
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [edge-tls, reports-tls]           # public certs only
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, update, create, delete]       # swap ConfigMap volume; shadow copies
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: cfd-agent, namespace: clinicq}
+subjects: [{kind: ServiceAccount, name: cfd-agent, namespace: cfd-system}]
+roleRef: {kind: Role, name: cfd-agent, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: cfd-agent, namespace: cfd-system}
+stringData:
+  AGENT_TOKEN: dev-token          # match the controller's .env
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cfd-agent, namespace: cfd-system}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cfd-agent}}
+  template:
+    metadata: {labels: {app: cfd-agent}}
+    spec:
+      serviceAccountName: cfd-agent
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: agent
+          image: cfd-agent:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: CONTROLLER_URL, value: "http://host.docker.internal:8000"}   # VM: http://<host-ip>:8000
+            - {name: TARGET_NAMESPACE, value: clinicq}
+            - name: AGENT_TOKEN
+              valueFrom: {secretKeyRef: {name: cfd-agent, key: AGENT_TOKEN}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {limits: {cpu: 500m, memory: 256Mi}}

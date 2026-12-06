@@ -1,0 +1,85 @@
+"""Controller flow with a fake agent: scan -> drill -> shadow ok -> approve -> live ok."""
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.store import store
+
+H = {"X-Agent-Token": "dev-token"}
+VEC = "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H"
+
+
+def f(wl, pb, level, cat, risk="red"):
+    return {"id": f"{wl}:{pb}", "layer": "transport", "category": cat, "title": pb, "workload": wl,
+            "risk": risk, "playbook": pb, "level": level, "cvss": {"vector": VEC}, "status": "detected"}
+
+
+FINDINGS = [
+    f("edge", "nginx-hybrid-group", "auto", "classical-kex"),
+    f("internal-api", "nginx-tls13-pfs", "ask", "tls12-rsa-kex"),
+    f("patient-db", "db-tls", "never", "plaintext"),
+]
+
+
+def take(c):
+    return c.get("/agent/tasks", headers=H).json()
+
+
+def post(c, **kw):
+    assert c.post("/agent/results", headers=H, json=kw).status_code == 200
+
+
+def test_full_flow():
+    store.reset()
+    c = TestClient(app)
+    assert c.get("/agent/tasks").status_code == 401
+    assert c.post("/drill", json={"drill": "full"}).status_code == 409  # scan first
+
+    t = c.post("/scan").json()["task"]
+    assert take(c)["id"] == t
+    post(c, task_id=t, type="scan", findings=FINDINGS, scanned=["edge", "internal-api", "patient-db"])
+    fs = c.get("/findings").json()
+    assert len(fs) == 3 and fs[0]["cvss"]["score"] is not None and "mosca" in fs[0]
+
+    r = c.post("/drill", json={"drill": "full"}).json()
+    assert r["started"]
+    st = {x["id"]: x["status"] for x in c.get("/findings").json()}
+    assert st["patient-db:db-tls"] == "needs_human"
+
+    a, b = take(c), take(c)
+    tasks = {x["findings"][0]["id"]: x for x in (a, b)}
+    live, shadow = tasks["edge:nginx-hybrid-group"], tasks["internal-api:nginx-tls13-pfs"]
+    assert live["target"] == "live" and shadow["target"] == "shadow"
+
+    post(c, task_id=live["id"], type="fix", finding_id="edge:nginx-hybrid-group", target="live", ok=True,
+         evidence_after={"group": "X25519MLKEM768"})
+    post(c, task_id=shadow["id"], type="fix", finding_id="internal-api:nginx-tls13-pfs", target="shadow", ok=True,
+         plans={"internal-api:nginx-tls13-pfs": "--- a\n+++ b\n"})
+    d = c.get("/drill/status").json()
+    assert d["time_to_safe"] is not None
+    assert d["headline"] == "1 fixed, 1 waiting for approval, 1 need a human"
+
+    fa = c.get("/findings/internal-api:nginx-tls13-pfs").json()
+    assert c.post("/findings/internal-api:nginx-tls13-pfs/approve", json={"token": "1.bad"}).status_code == 403
+    assert c.post("/findings/internal-api:nginx-tls13-pfs/approve",
+                  json={"token": fa["approval"]["token"], "via": "telegram"}).status_code == 200
+    t3 = take(c)
+    assert t3["target"] == "live"
+    post(c, task_id=t3["id"], type="fix", finding_id="internal-api:nginx-tls13-pfs", target="live", ok=True)
+    assert c.get("/findings/internal-api:nginx-tls13-pfs").json()["status"] == "fixed"
+
+
+def test_circuit_breaker_and_killswitch():
+    store.reset()
+    c = TestClient(app)
+    t = c.post("/scan").json()["task"]
+    take(c)
+    post(c, task_id=t, type="scan", findings=FINDINGS[:1], scanned=["edge"])
+    c.post("/killswitch", json={"on": True})
+    c.post("/drill", json={"drill": "ecdh-x25519"})
+    assert take(c) is None  # fixes held
+    c.post("/killswitch", json={"on": False})
+    fix = take(c)
+    post(c, task_id=fix["id"], type="fix", finding_id="edge:nginx-hybrid-group", target="live", ok=False, reason="verify failed")
+    e = c.get("/findings/edge:nginx-hybrid-group").json()
+    assert e["status"] == "needs_human" and e["level"] == "ask"
+    assert any(a["event"] == "circuit_breaker" for a in c.get("/audit").json())

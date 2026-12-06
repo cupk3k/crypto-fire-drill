@@ -1,0 +1,10 @@
+id: image-upgrade
+level: never
+category: old-library
+layer: blocker
+title: Server runs OpenSSL older than 3.5 (no ML-KEM), config cannot fix it
+owasp: ["A03:2025 Software Supply Chain Failures", "A04:2025 Cryptographic Failures"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U"
+report: >-
+  Rebuild on a base with OpenSSL 3.5+ (e.g. nginx:alpine), run it through CI, then roll out.
+  We never upgrade packages inside a running pod.

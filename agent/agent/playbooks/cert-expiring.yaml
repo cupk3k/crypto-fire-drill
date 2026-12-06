@@ -1,0 +1,9 @@
+id: cert-expiring
+level: never
+category: cert-expiring
+layer: identity
+title: Certificate expires soon
+owasp: ["A02:2025 Security Misconfiguration", "A07:2025 Authentication Failures"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+report: >-
+  Renew through cert-manager or the CA before expiry; clients will fail the handshake after it.

@@ -1,0 +1,22 @@
+id: nginx-tls13-pfs
+level: ask
+category: tls12-rsa-kex
+layer: transport
+title: TLS 1.2 only, accepts RSA key transport (no forward secrecy)
+owasp: ["A04:2025 Cryptographic Failures", "A02:2025 Security Misconfiguration", "WSTG-CRYP-01"]
+cvss: "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/CR:H"
+why: Anyone who later gets the server key can decrypt every recorded session. Old clients may break, so a human approves.
+edits:
+  - match: '^\s*ssl_protocols\s+[^;]*;'
+    replace: 'ssl_protocols TLSv1.2 TLSv1.3;'
+    insert_after: '^\s*ssl_certificate_key\s+[^;]*;'
+  - match: '^\s*ssl_ciphers\s+[^;]*;'
+    replace: 'ssl_ciphers ECDHE+AESGCM:ECDHE+CHACHA20;'
+    insert_after: '^\s*ssl_protocols\s+[^;]*;'
+  - match: '^\s*ssl_ecdh_curve\s+[^;]*;'
+    replace: 'ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;'
+    insert_after: '^\s*ssl_ciphers\s+[^;]*;'
+verify:
+  - tls13: true
+  - no_rsa_kex: true
+  - tls_group: X25519MLKEM768

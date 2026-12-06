@@ -1,0 +1,10 @@
+id: db-tls
+level: never
+category: plaintext
+layer: in-cluster
+title: Database accepts plaintext connections only (no TLS)
+owasp: ["A04:2025 Cryptographic Failures", "K07 Missing Network Segmentation Controls"]
+cvss: "CVSS:4.0/AV:A/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N/CR:H"
+report: >-
+  Issue a server cert for the DB, set ssl=on with ssl_min_protocol_version=TLSv1.3, then move every client
+  to sslmode=verify-full. Clients must change at the same time, so this is not safe to automate.
