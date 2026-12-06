@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Fire Drill</title>
+<!--
+  Fallback / reference dashboard for the Crypto Fire Drill controller.
+  One file, no build step, no CDN. Served by the controller at "/".
+  API base = this page's origin; override with ?api=http://host:port
+  Reads only the shapes in contract/finding.schema.json + the endpoints in README.md.
+-->
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #131a26; --panel2: #1a2333; --line: #263247;
+    --text: #e8edf5; --muted: #8b98ad; --dim: #5d6a80;
+    --red: #ff4d5e; --orange: #ffa42b; --green: #2ed47a; --blue: #4aa3ff;
+    --purple: #b48cff; --yellow: #ffd84a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 0 20px 24px; }
+  button, select { font: inherit; color: inherit; }
+  code, .mono { font-family: var(--mono); }
+
+  /* header */
+  header { display: flex; align-items: center; gap: 28px; padding: 14px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 24px; margin: 0; letter-spacing: .3px; margin-right: auto; }
+  header h1 span { color: var(--orange); }
+  .hstat { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 16px; }
+  .hstat b { color: var(--text); font-weight: 600; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; background: var(--dim); flex: none; }
+  .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .dot.off { background: var(--red); }
+  .dot.red { background: var(--red); } .dot.orange { background: var(--orange); } .dot.green { background: var(--green); }
+  .linkbtn { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: 13px; }
+
+  #banner { display: none; margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: #3a1219; border: 1px solid var(--red); color: #ffc2c8; font-weight: 600; }
+  #banner.show { display: block; }
+
+  /* layout */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; margin-top: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .stack > * + * { margin-top: 14px; }
+
+  /* drill panel */
+  .drill { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 20px; align-items: center; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .controls select { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; cursor: pointer; font-weight: 600; }
+  .btn:hover:not(:disabled) { border-color: var(--blue); }
+  .btn:disabled { opacity: .45; cursor: wait; }
+  .btn.primary { background: #c2410c; border-color: #ea580c; }
+  .btn.primary:hover:not(:disabled) { background: #ea580c; }
+  .btn.go { background: #14532d; border-color: var(--green); }
+  .btn.stop { background: #5b1520; border-color: var(--red); }
+  .btn.kill-on { background: var(--red); border-color: var(--red); color: #fff; animation: blink 1s steps(2) infinite; }
+  .clock { text-align: center; background: var(--panel2); border-radius: 10px; padding: 12px; min-height: 120px; display: flex; flex-direction: column; justify-content: center; }
+  .clock .label { color: var(--muted); font-size: 15px; text-transform: uppercase; letter-spacing: 1px; }
+  .clock .big { font-size: 60px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+  .clock .big.running { color: var(--yellow); }
+  .clock .big.done { color: var(--green); }
+  .clock .head { font-size: 18px; margin-top: 4px; }
+  .drillname { color: var(--muted); margin-top: 10px; font-size: 15px; }
+
+  /* counts */
+  .counts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tile { background: var(--panel2); border-radius: 10px; padding: 6px 12px; flex: 1 1 0; min-width: 84px; border-top: 4px solid var(--dim); }
+  .tile .n { font-size: 36px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tile .k { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .sevrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; color: var(--muted); font-size: 15px; }
+  .sev { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 15px; background: var(--panel2); }
+  .sev.Critical { background: #5b1520; color: #ffb3bb; } .sev.High { background: #5a2f08; color: #ffd0a0; }
+  .sev.Medium { background: #4d4210; color: #fff0a0; } .sev.Low { background: #163a52; color: #b7e0ff; }
+
+  /* findings table */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  th { padding-left: 6px; padding-right: 6px; }
+  tbody tr { cursor: pointer; transition: background .3s; }
+  tbody tr:hover { background: var(--panel2); }
+  tbody tr.sel { outline: 2px solid var(--blue); outline-offset: -2px; }
+  tbody tr.st-fixed { background: rgba(46, 212, 122, .10); }
+  tbody tr.st-fixed td.title { color: #b9f5d3; }
+  tbody tr.st-fixing { animation: pulse 1.2s ease-in-out infinite; }
+  td.title { font-weight: 600; white-space: normal; min-width: 180px; }
+  td.asset, td.wl { white-space: normal; overflow-wrap: break-word; }
+  .tablewrap { overflow-x: auto; }
+  td.title small { display: block; color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 6px; font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: .5px; border: 1px solid; }
+  .lv-auto { color: var(--green); border-color: var(--green); }
+  .lv-ask { color: var(--purple); border-color: var(--purple); }
+  .lv-never { color: var(--muted); border-color: var(--dim); }
+  .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .s-detected { background: #2a3446; color: #c9d3e3; }
+  .s-affected { background: #4d4210; color: var(--yellow); }
+  .s-fixing { background: #123a63; color: #bfe0ff; }
+  .s-fixed { background: #0f4a2b; color: #b9f5d3; }
+  .s-awaiting_approval { background: #3b2766; color: #e2d4ff; }
+  .s-needs_human { background: #5a2f08; color: #ffd0a0; }
+  .cvss b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .cvss span { color: var(--muted); font-size: 13px; display: block; }
+  .mosca { font-weight: 800; color: var(--red); cursor: help; white-space: nowrap; }
+  .mosca.no { color: var(--dim); font-weight: 400; }
+  .empty { color: var(--muted); text-align: center; padding: 30px; }
+
+  /* audit */
+  #audit { max-height: calc(100vh - 140px); overflow-y: auto; font-size: 15px; }
+  .ev { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .ev .t { color: var(--dim); font-family: var(--mono); font-size: 13px; }
+  .ev .e { font-weight: 700; }
+  .ev .e.bad { color: var(--red); } .ev .e.good { color: var(--green); } .ev .e.ask { color: var(--purple); }
+  .ev .f { color: var(--muted); font-family: var(--mono); font-size: 13px; word-break: break-all; }
+  .ev .d { color: var(--dim); font-size: 13px; word-break: break-word; }
+
+  /* detail drawer */
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -20px 0 40px rgba(0,0,0,.5); transform: translateX(105%); transition: transform .2s ease; overflow-y: auto; padding: 20px 22px 40px; z-index: 10; }
+  #drawer.open { transform: none; }
+  #drawer .x { position: absolute; top: 14px; right: 16px; font-size: 26px; background: none; border: 0; color: var(--muted); cursor: pointer; }
+  #drawer h3 { font-size: 22px; margin: 0 40px 6px 0; }
+  #drawer h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 20px 0 8px; }
+  .meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; color: var(--muted); }
+  .owasp { display: inline-block; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; margin: 0 6px 6px 0; font-size: 14px; }
+  .box { background: var(--panel2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; }
+  pre.diff { background: #0a0e15; border: 1px solid var(--line); border-radius: 8px; padding: 10px 0; margin: 0; font: 14px/1.45 var(--mono); overflow-x: auto; }
+  pre.diff div { padding: 0 12px; white-space: pre; }
+  pre.diff .add { background: rgba(46,212,122,.14); color: #9ff0c2; }
+  pre.diff .del { background: rgba(255,77,94,.14); color: #ffb3bb; }
+  pre.diff .hunk { color: var(--blue); }
+  pre.diff .file { color: var(--muted); font-weight: 700; }
+  .proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .proof .col { background: var(--panel2); border-radius: 8px; padding: 10px 12px; border-top: 4px solid var(--red); }
+  .proof .col.after { border-top-color: var(--green); }
+  .proof .col.shadow { border-top-color: var(--purple); }
+  .proof .col .h { font-weight: 800; text-transform: uppercase; font-size: 13px; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+  .proof .kv { margin: 4px 0; }
+  .proof .kv .k { color: var(--muted); font-size: 13px; display: block; }
+  .proof .kv .v { font-family: var(--mono); font-size: 16px; font-weight: 700; word-break: break-all; }
+  .proof .kv.grp .v { font-size: 20px; }
+  .proof .col.after .kv.grp .v, .proof .col.shadow .kv.grp .v { color: var(--green); }
+  .proof li.new { color: var(--green); font-weight: 800; }
+  .proof ul { margin: 2px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 13px; }
+  .approve { background: #22173d; border: 2px solid var(--purple); border-radius: 10px; padding: 14px; margin-top: 16px; }
+  .approve .cd { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .approve .cd.late { color: var(--red); }
+  .approve .row { display: flex; gap: 10px; margin-top: 10px; }
+
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+  #toast.err { border-color: var(--red); color: #ffc2c8; }
+  .stale { opacity: .55; }
+
+  @keyframes pulse { 0%,100% { background: rgba(74,163,255,.04); } 50% { background: rgba(74,163,255,.20); } }
+  @keyframes blink { 50% { opacity: .65; } }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .drill { grid-template-columns: 1fr; } #audit { max-height: 400px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Crypto <span>Fire Drill</span></h1>
+  <div class="hstat"><span id="agentDot" class="dot"></span> Agent <b id="agentTxt">?</b></div>
+  <div class="hstat">Kill switch <b id="killTxt">?</b></div>
+  <div class="hstat">Last scan <b id="scanTxt">never</b></div>
+  <div class="hstat"><button class="linkbtn" id="tokenBtn" title="Set or clear the admin token">admin token</button></div>
+</header>
+<div id="banner"></div>
+
+<div class="grid" id="main">
+  <div class="stack">
+    <section class="card">
+      <h2>Drill</h2>
+      <div class="drill">
+        <div>
+          <div class="controls">
+            <select id="drillPick"><option value="full">Everything not quantum-safe</option></select>
+          </div>
+          <div class="controls" style="margin-top:12px">
+            <button class="btn" data-act="scan">Scan</button>
+            <button class="btn" data-act="dryrun">Dry run</button>
+            <button class="btn primary" data-act="drill">Run drill</button>
+            <button class="btn" data-act="kill" id="killBtn">Kill switch</button>
+            <button class="btn stop" data-act="reset">Reset</button>
+          </div>
+          <div class="drillname" id="drillName"></div>
+        </div>
+        <div class="clock">
+          <div class="label" id="clockLabel">Ready</div>
+          <div class="big" id="clockBig">--</div>
+          <div class="head" id="clockHead"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Status</h2>
+      <div class="counts" id="counts"></div>
+      <div class="sevrow" id="sevrow"></div>
+    </section>
+
+    <section class="card">
+      <h2>Findings <span id="findCount" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div class="tablewrap"><table>
+        <thead><tr>
+          <th></th><th>Finding</th><th>Workload</th><th>Layer</th><th>Level</th><th>Status</th><th>CVSS</th><th>Asset</th><th>Mosca</th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <aside class="card">
+    <h2>Audit log</h2>
+    <div id="audit"><div class="empty">No events yet</div></div>
+  </aside>
+</div>
+
+<div id="drawer"><button class="x" id="closeDrawer" title="Close">×</button><div id="detail"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const API = (new URLSearchParams(location.search).get("api") || (location.protocol.startsWith("http") ? location.origin : "http://localhost:8000")).replace(/\/$/, "");
+const POLL_MS = 1500;
+const TOKEN_KEY = "cfd_admin_token";
+const STATUS_ORDER = ["detected", "affected", "fixing", "awaiting_approval", "fixed", "needs_human"];
+const STATUS_COLOR = { detected: "#5d6a80", affected: "#ffd84a", fixing: "#4aa3ff", awaiting_approval: "#b48cff", fixed: "#2ed47a", needs_human: "#ffa42b" };
+const SEV_ORDER = ["Critical", "High", "Medium", "Low", "None", "Unscored"];
+
+const S = { status: null, findings: [], drill: null, audit: [], drills: [], selected: null, online: false, drillFetchedAt: 0, lastDetailKey: "" };
+const $ = (id) => document.getElementById(id);
+
+// ---------- helpers ----------
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+function label(s) { return String(s || "").replace(/_/g, " "); }
+function clockTime(ts) { return ts ? new Date(ts * 1000).toLocaleTimeString([], { hour12: false }) : "-"; }
+function ago(ts) {
+  if (!ts) return "never";
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : clockTime(ts);
+}
+function fmtSecs(s) {
+  if (s == null) return "--";
+  return (s < 100 ? s.toFixed(1) : Math.round(s)) + " s";
+}
+let toastTimer;
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = err ? "err" : ""), err ? 5000 : 2500);
+}
+
+// ---------- API ----------
+async function api(method, path, body, retried) {
+  const headers = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const tok = lsGet(TOKEN_KEY);
+  if (tok) headers["X-Admin-Token"] = tok;
+  const r = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401 && method !== "GET" && !retried) {
+    const t = prompt("This action needs the admin token (X-Admin-Token). It is saved in this browser.", tok || "");
+    if (t) { lsSet(TOKEN_KEY, t.trim()); return api(method, path, body, true); }
+  }
+  let data = null;
+  try { data = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    if (r.status === 401) lsSet(TOKEN_KEY, null); // wrong token: ask again next time
+    const d = data && data.detail;
+    throw new Error(`${r.status}: ${typeof d === "string" ? d : JSON.stringify(d || data || r.statusText)}`);
+  }
+  return data;
+}
+
+async function act(btn, fn, okMsg) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fn();
+    if (okMsg) toast(typeof okMsg === "function" ? okMsg(res) : okMsg);
+    await poll();
+    return res;
+  } catch (e) {
+    toast(e.message || String(e), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ---------- polling ----------
+let pollBusy = false;
+async function poll() {
+  if (pollBusy) return;
+  pollBusy = true;
+  try {
+    const [status, findings, drill, audit] = await Promise.all([
+      api("GET", "/status"), api("GET", "/findings"), api("GET", "/drill/status"), api("GET", "/audit?limit=50"),
+    ]);
+    Object.assign(S, { status, findings: findings || [], drill, audit: audit || [], drillFetchedAt: Date.now() });
+    if (!S.online) { S.online = true; if (!S.drills.length) loadDrills(); }
+    $("banner").className = ""; $("main").classList.remove("stale");
+    render();
+  } catch (e) {
+    S.online = false;
+    const b = $("banner");
+    b.textContent = String(e.message).startsWith("401")
+      ? `Controller needs an admin token to read (${e.message}). Click "admin token" to set it.`
+      : `Controller unreachable at ${API}. Retrying every ${POLL_MS / 1000}s… (${e.message})`;
+    b.className = "show"; $("main").classList.add("stale");
+    $("agentDot").className = "dot off"; $("agentTxt").textContent = "unknown";
+  } finally {
+    pollBusy = false;
+  }
+}
+
+async function loadDrills() {
+  try {
+    const list = await api("GET", "/drills");
+    if (!Array.isArray(list) || !list.length) return;
+    S.drills = list;
+    const pick = $("drillPick"), cur = pick.value;
+    pick.innerHTML = list.map((d) => `<option value="${esc(d.id)}">${esc(d.title)} (${esc(d.id)})</option>`).join("");
+    if (list.some((d) => d.id === cur)) pick.value = cur;
+  } catch (e) { /* keep default option; poll banner shows the error */ }
+}
+
+// ---------- render ----------
+function render() {
+  renderHeader(); renderClock(); renderCounts(); renderRows(); renderAudit(); renderDetail();
+}
+
+function renderHeader() {
+  const st = S.status || {};
+  const on = !!(st.agent && st.agent.online);
+  $("agentDot").className = "dot " + (on ? "on" : "off");
+  $("agentTxt").textContent = on ? "online" : "offline";
+  const kill = !!st.kill_switch;
+  $("killTxt").textContent = kill ? "ON (fixes paused)" : "off";
+  $("killTxt").style.color = kill ? "var(--red)" : "";
+  const kb = $("killBtn");
+  kb.textContent = kill ? "Kill switch ON: release" : "Kill switch";
+  kb.className = "btn " + (kill ? "kill-on" : "");
+  $("scanTxt").textContent = st.scanned_at ? `${ago(st.scanned_at)} (${clockTime(st.scanned_at)})` : "never";
+  $("tokenBtn").textContent = lsGet(TOKEN_KEY) ? "admin token ✓" : "admin token";
+}
+
+function renderClock() {
+  const d = S.drill || {};
+  const big = $("clockBig"), lab = $("clockLabel"), head = $("clockHead");
+  const title = (S.drills.find((x) => x.id === d.name) || {}).title;
+  $("drillName").textContent = d.name ? `Last drill: ${title || d.name}${d.dry_run ? " (dry run)" : ""}` : "";
+  head.textContent = d.headline || "";
+  if (d.started && !d.ended) {
+    const el = (d.elapsed || 0) + (Date.now() - S.drillFetchedAt) / 1000;
+    lab.textContent = "Drill running"; big.textContent = fmtSecs(el); big.className = "big running";
+  } else if (d.started && d.ended) {
+    lab.textContent = "Time-to-Safe"; big.textContent = fmtSecs(d.time_to_safe); big.className = "big done";
+  } else if (d.dry_run) {
+    lab.textContent = "Dry run"; big.textContent = "plans"; big.className = "big";
+    head.textContent = "No changes made. Open a finding to see its diff.";
+  } else {
+    lab.textContent = "Ready"; big.textContent = "--"; big.className = "big";
+  }
+}
+
+function renderCounts() {
+  const st = S.status || {}, c = st.counts || {};
+  const keys = STATUS_ORDER.concat(Object.keys(c).filter((k) => !STATUS_ORDER.includes(k)));
+  $("counts").innerHTML = keys.map((k) =>
+    `<div class="tile" style="border-top-color:${STATUS_COLOR[k] || "#5d6a80"}"><div class="n">${c[k] || 0}</div><div class="k">${esc(label(k))}</div></div>`
+  ).join("") + (st.queued_tasks != null ? `<div class="tile"><div class="n">${st.queued_tasks}</div><div class="k">queued tasks</div></div>` : "");
+  const sev = st.open_by_severity || {};
+  const sk = Object.keys(sev).sort((a, b) => (SEV_ORDER.indexOf(a) + 99) % 99 - (SEV_ORDER.indexOf(b) + 99) % 99);
+  $("sevrow").innerHTML = "Open by severity: " + (sk.length ? sk.map((k) => `<span class="sev ${esc(k)}">${esc(k)} ${sev[k]}</span>`).join("") : "<span>none open</span>");
+}
+
+function moscaCell(m) {
+  if (!m) return `<span class="mosca no">-</span>`;
+  const tip = `x+y>z: ${m.x} + ${m.y} ${m.x + m.y > m.z ? ">" : "≤"} ${m.z}  (shelf life + migration years vs years to a quantum computer)`;
+  return m.at_risk ? `<span class="mosca" title="${esc(tip)}">⚠ AT RISK</span>` : `<span class="mosca no" title="${esc(tip)}">ok</span>`;
+}
+
+function renderRows() {
+  const f = S.findings;
+  $("findCount").textContent = f.length ? `(${f.length})` : "";
+  if (!f.length) { $("rows").innerHTML = `<tr><td colspan="9" class="empty">No findings yet. Press <b>Scan</b>.</td></tr>`; return; }
+  $("rows").innerHTML = f.map((x) => {
+    const c = x.cvss || {};
+    return `<tr data-id="${esc(x.id)}" class="st-${esc(x.status)}${x.id === S.selected ? " sel" : ""}">
+      <td><span class="dot ${esc(x.risk)}" title="risk: ${esc(x.risk)}"></span></td>
+      <td class="title">${esc(x.title)}<small>${esc(x.endpoint || x.category)}</small></td>
+      <td class="wl">${esc(x.workload)}</td>
+      <td>${esc(x.layer)}</td>
+      <td><span class="badge lv-${esc(x.level)}">${esc(x.level)}</span></td>
+      <td><span class="pill s-${esc(x.status)}">${esc(label(x.status))}</span></td>
+      <td class="cvss"><b>${c.score != null ? Number(c.score).toFixed(1) : "-"}</b><span>${esc(c.severity || "")}</span></td>
+      <td class="asset">${esc(x.asset || "-")}</td>
+      <td>${moscaCell(x.mosca)}</td>
+    </tr>`;
+  }).join("");
+}
+
+const BAD_EV = /fail|reject|regress|circuit|kill/; const GOOD_EV = /fixed|done|ok|approved/; const ASK_EV = /shadow|await/;
+function renderAudit() {
+  const a = S.audit.slice().reverse();
+  if (!a.length) { $("audit").innerHTML = `<div class="empty">No events yet</div>`; return; }
+  $("audit").innerHTML = a.map((e) => {
+    const { ts, event, finding, log, ...rest } = e;
+    const cls = BAD_EV.test(event) && !/approved/.test(event) ? "bad" : GOOD_EV.test(event) ? "good" : ASK_EV.test(event) ? "ask" : "";
+    const detail = Object.entries(rest).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))
+      .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join("  ");
+    return `<div class="ev"><span class="t">${clockTime(ts)}</span> <span class="e ${cls}">${esc(label(event))}</span>
+      ${finding ? `<div class="f">${esc(finding)}</div>` : ""}${detail ? `<div class="d">${esc(detail.length > 220 ? detail.slice(0, 220) + "…" : detail)}</div>` : ""}</div>`;
+  }).join("");
+}
+
+// ---------- detail drawer ----------
+function diffHtml(plan) {
+  return plan.split("\n").map((l) => {
+    const cls = /^(\+\+\+|---)/.test(l) ? "file" : l.startsWith("@@") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "";
+    return `<div class="${cls}">${esc(l) || " "}</div>`;
+  }).join("");
+}
+
+function proofCol(name, ev, before) {
+  before = before || {};
+  if (!ev || typeof ev !== "object" || !Object.keys(ev).length) return "";
+  const shown = ["group", "version", "kex"];
+  const kv = (k, v) => {
+    if (Array.isArray(v)) {
+      const old = Array.isArray(before[k]) ? before[k] : null;
+      return `<div class="kv"><span class="k">${esc(k)}</span><ul>${v.map((i) => `<li${old && !old.includes(i) ? ' class="new"' : ""}>${esc(i)}</li>`).join("")}</ul></div>`;
+    }
+    return `<div class="kv${k === "group" ? " grp" : ""}"><span class="k">${esc(k)}</span><span class="v">${esc(typeof v === "object" && v !== null ? JSON.stringify(v) : String(v))}</span></div>`;
+  };
+  const main = shown.filter((k) => k in ev).map((k) => kv(k, ev[k])).join("");
+  const other = Object.keys(ev).filter((k) => !shown.includes(k)).map((k) => kv(k, ev[k])).join("");
+  return `<div class="col ${esc(name)}"><div class="h">${esc(name)}</div>${main}${other}</div>`;
+}
+
+function renderDetail() {
+  const f = S.findings.find((x) => x.id === S.selected);
+  if (!S.selected) return;
+  if (!f) { $("detail").innerHTML = `<div class="empty">This finding is gone (reset or rescanned).</div>`; S.lastDetailKey = ""; return; }
+  const key = JSON.stringify(f);
+  if (key === S.lastDetailKey) { tickCountdown(); return; } // unchanged: don't redraw (keeps scroll + buttons)
+  S.lastDetailKey = key;
+  const c = f.cvss || {}, ev = f.evidence || {}, src = f.source || {};
+  const srcTxt = Object.keys(src).length ? Object.entries(src).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n") : "";
+  const proof = ["before", "shadow", "after"].map((k) => proofCol(k, ev[k], k === "before" ? null : ev.before)).join("");
+  const appr = f.status === "awaiting_approval" && f.approval;
+  $("detail").innerHTML = `
+    <h3><span class="dot ${esc(f.risk)}"></span> ${esc(f.title)}</h3>
+    <div class="meta"><span class="mono">${esc(f.id)}</span></div>
+    <div class="meta" style="margin-top:8px">
+      <span class="pill s-${esc(f.status)}">${esc(label(f.status))}</span>
+      <span class="badge lv-${esc(f.level)}">${esc(f.level)}</span>
+      <span>${esc(f.workload)} · ${esc(f.layer)} · ${esc(f.category)}</span>
+      ${f.endpoint ? `<span class="mono">${esc(f.endpoint)}</span>` : ""}
+    </div>
+    ${appr ? `<div class="approve">
+      <div><b>Waiting for your approval.</b> Tested on a shadow copy. The token is bound to this exact diff.</div>
+      <div>Expires in <span class="cd" data-expires="${Number(f.approval.expires) || 0}">--</span></div>
+      <div class="row"><button class="btn go" id="approveBtn">Approve</button><button class="btn stop" id="rejectBtn">Reject</button></div>
+    </div>` : ""}
+    ${proof ? `<h4>Proof (live handshake)</h4><div class="proof">${proof}</div>` : ""}
+    ${f.reason ? `<h4>Reason</h4><div class="box">${esc(f.reason)}</div>` : ""}
+    ${f.report ? `<h4>Next step for a human</h4><div class="box">${esc(f.report)}</div>` : ""}
+    ${f.plan ? `<h4>Plan</h4><pre class="diff">${diffHtml(f.plan)}</pre>` : ""}
+    ${srcTxt ? `<h4>Source</h4><div class="box mono">${esc(srcTxt)}</div>` : ""}
+    <h4>CVSS</h4><div class="box"><b>${c.score != null ? Number(c.score).toFixed(1) : "-"}</b> ${esc(c.severity || "")}<br><span class="mono" style="font-size:14px">${esc(c.vector || "no vector")}</span></div>
+    ${(f.owasp || []).length ? `<h4>OWASP</h4><div>${f.owasp.map((o) => `<span class="owasp">${esc(o)}</span>`).join("")}</div>` : ""}
+    <h4>Asset / Mosca</h4><div class="box">${esc(f.asset || "no asset label")} · shelf life ${esc(f.shelf_life_years)} y · ${moscaCell(f.mosca)}</div>
+    ${f.observed && Object.keys(f.observed).length ? `<h4>Observed</h4><div class="box mono" style="font-size:13px">${esc(JSON.stringify(f.observed, null, 2))}</div>` : ""}
+  `;
+  if (appr) {
+    const id = encodeURIComponent(f.id);
+    $("approveBtn").onclick = (e) => act(e.target, () => api("POST", `/findings/${id}/approve`, { token: f.approval.token, via: "dashboard" }), "Approved: applying fix live");
+    $("rejectBtn").onclick = (e) => act(e.target, () => api("POST", `/findings/${id}/reject?via=dashboard`), "Rejected");
+  }
+  tickCountdown();
+}
+
+function tickCountdown() {
+  document.querySelectorAll("[data-expires]").forEach((el) => {
+    const left = Number(el.dataset.expires) - Date.now() / 1000;
+    if (left <= 0) { el.textContent = "expired"; el.classList.add("late"); return; }
+    el.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+    el.classList.toggle("late", left < 60);
+  });
+}
+
+function openDetail(id) {
+  S.selected = id; S.lastDetailKey = "";
+  $("drawer").classList.add("open");
+  renderRows(); renderDetail();
+}
+function closeDetail() {
+  S.selected = null; $("drawer").classList.remove("open"); renderRows();
+}
+
+// ---------- events ----------
+$("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openDetail(tr.dataset.id); });
+$("closeDrawer").onclick = closeDetail;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+$("tokenBtn").onclick = () => {
+  const t = prompt("Admin token (sent as X-Admin-Token). Leave empty to clear.", lsGet(TOKEN_KEY) || "");
+  if (t !== null) { lsSet(TOKEN_KEY, t.trim() || null); renderHeader(); poll(); }
+};
+document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
+  const drill = $("drillPick").value;
+  switch (b.dataset.act) {
+    case "scan": return act(b, () => api("POST", "/scan"), "Scan requested");
+    case "dryrun": return act(b, () => api("POST", "/dryrun", { drill }), (r) => `Dry run: ${(r.findings || []).length} findings planned`);
+    case "drill": return act(b, () => api("POST", "/drill", { drill }), (r) => r.started === false ? `Not started: ${r.reason}` : `Drill started on ${(r.findings || []).length} findings`);
+    case "kill": {
+      const on = !(S.status && S.status.kill_switch);
+      return act(b, () => api("POST", "/killswitch", { on }), on ? "Kill switch ON: fixes paused" : "Kill switch released");
+    }
+    case "reset":
+      if (!confirm("Reset the controller? This clears all findings, the drill and the audit log in memory.")) return;
+      closeDetail();
+      return act(b, () => api("POST", "/reset"), "Controller reset");
+  }
+}));
+
+// live clock + countdown between polls
+setInterval(() => { if (S.drill && S.drill.started && !S.drill.ended) renderClock(); tickCountdown(); }, 100);
+setInterval(() => { if (S.status) $("scanTxt").textContent = S.status.scanned_at ? `${ago(S.status.scanned_at)} (${clockTime(S.status.scanned_at)})` : "never"; }, 1000);
+setInterval(poll, POLL_MS);
+loadDrills();
+poll();
+</script>
+</body>
+</html>
