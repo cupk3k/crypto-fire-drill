@@ -13,7 +13,27 @@ HOST=${CFD_CONTROLLER_HOST:-127.0.0.1}
 API=http://127.0.0.1:8000
 LOGS=/tmp/cfd-test
 mkdir -p "$LOGS"
-step() { echo; echo "== $1"; }
+TOTAL=6; [ "${CFD_DRILL:-0}" = 1 ] && TOTAL=7
+N=0
+step() {  # header with an overall progress bar: [####----] 3/6 name
+  N=$((N+1)); done_=$((N*20/TOTAL)); bar=""; i=0
+  while [ "$i" -lt 20 ]; do [ "$i" -lt "$done_" ] && bar="$bar#" || bar="$bar-"; i=$((i+1)); done
+  echo; echo "[$bar] $N/$TOTAL $1"
+}
+spin() {  # spin "label" cmd...: run quietly with a spinner and timer; output goes to $LOGS/step.log
+  label=$1; shift
+  if [ ! -t 1 ]; then "$@" > "$LOGS/step.log" 2>&1; return; fi
+  "$@" > "$LOGS/step.log" 2>&1 &
+  pid=$!; t0=$(date +%s); k=0
+  while kill -0 "$pid" 2>/dev/null; do
+    case $((k % 4)) in 0) c='-';; 1) c='\';; 2) c='|';; *) c='/';; esac
+    printf '\r  %s %s  %ss ' "$c" "$label" "$(( $(date +%s) - t0 ))"
+    k=$((k+1)); sleep 0.2
+  done
+  wait "$pid"; rc=$?
+  printf '\r\033[K'
+  return $rc
+}
 wait_for() { n=0; while [ "$n" -lt "$1" ]; do sh -c "$2" >/dev/null 2>&1 && return 0; sleep 2; n=$((n+2)); done; return 1; }
 show() {  # findings table
   curl -s "$API/findings" | python3 -c 'import sys,json
@@ -23,41 +43,42 @@ for f in sorted(fs, key=lambda f: f["workload"]):
     print("      %s" % f["title"])
 print("  (%d findings)" % len(fs))'; }
 
-step "1. what is running"
+step "what is running"
 command -v docker >/dev/null && docker ps --format '  {{.Names}}  {{.Image}}  {{.Ports}}' || echo "  (no docker CLI; host services only)"
 command -v openssl >/dev/null && echo "  host $(openssl version)"
 
-step "2. python env"
-command -v ssh-audit >/dev/null || { apt-get install -y -qq ssh-audit >/dev/null 2>&1 || true; }
-python3 -m venv .venv && .venv/bin/pip install -q -r controller/requirements.txt -r agent/requirements.txt || exit 1
+step "python env"
+command -v ssh-audit >/dev/null || spin "installing ssh-audit" apt-get install -y -qq ssh-audit || true
+spin "installing python packages" sh -c 'python3 -m venv .venv && .venv/bin/pip install -q -r controller/requirements.txt -r agent/requirements.txt' \
+  || { echo "  pip install failed:"; tail -5 "$LOGS/step.log"; exit 1; }
 echo "  ok"
 
-step "3. controller on $HOST:8000"
+step "controller on $HOST:8000"
 pkill -f "uvicorn app.main:app" 2>/dev/null; pkill -f "agent.main" 2>/dev/null; sleep 1
 (cd controller && AGENT_TOKEN="$TOKEN" AUDIT_PATH="$LOGS/audit.jsonl" \
   TELEGRAM_TOKEN="${TELEGRAM_TOKEN:-}" TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}" \
   nohup ../.venv/bin/python -m uvicorn app.main:app --host "$HOST" --port 8000 > "$LOGS/controller.log" 2>&1 &)
-wait_for 30 "curl -sf $API/status" || { echo "  controller did not start, see $LOGS/controller.log"; exit 1; }
+spin "starting controller" wait_for 30 "curl -sf $API/status" || { echo "  controller did not start, see $LOGS/controller.log"; exit 1; }
 echo "  ok"
 
-step "4. agent (mode ${CFD_MODE:-auto})"
+step "agent (mode ${CFD_MODE:-auto})"
 (cd agent && CFD_MODE="${CFD_MODE:-auto}" CONTROLLER_URL="$API" AGENT_TOKEN="$TOKEN" PYTHONUNBUFFERED=1 \
   CFD_LAB_RESTORE="sh $(pwd)/../lab/docker-reset.sh --no-controller" \
   nohup ../.venv/bin/python -m agent.main > "$LOGS/agent.log" 2>&1 &)
-wait_for 30 "curl -s $API/status | grep -q '\"online\":true'" || { echo "  agent offline, see $LOGS/agent.log"; exit 1; }
+spin "waiting for the agent" wait_for 30 "curl -s $API/status | grep -q '\"online\":true'" || { echo "  agent offline, see $LOGS/agent.log"; exit 1; }
 echo "  ok"
 
-step "5. scan"
+step "scan"
 curl -s -X POST "$API/scan" >/dev/null
-wait_for 180 "curl -s $API/status | grep -q '\"scanned_at\":[0-9]'" || echo "  scan still running (see $LOGS/agent.log)"
+spin "scanning (handshakes with every port)" wait_for 180 "curl -s $API/status | grep -q '\"scanned_at\":[0-9]'" || echo "  scan still running (see $LOGS/agent.log)"
 curl -s "$API/audit" | python3 -c 'import sys,json
 s=[e for e in json.load(sys.stdin) if e["event"]=="scan"]
 print("  answered:", ", ".join(s[-1].get("workloads", [])) if s else "nothing")'
 show
 
-step "6. dry run (plans only, nothing changes)"
+step "dry run (plans only, nothing changes)"
 curl -s -X POST "$API/dryrun" -H 'content-type: application/json' -d '{"drill":"full"}' >/dev/null
-sleep 20
+spin "planning fixes" sleep 20
 curl -s "$API/findings" | python3 -c 'import sys,json
 for f in json.load(sys.stdin):
     if f.get("plan"):
@@ -65,9 +86,9 @@ for f in json.load(sys.stdin):
         print("\n".join("      " + l for l in f["plan"].splitlines()[:14]))'
 
 if [ "${CFD_DRILL:-0}" = 1 ]; then
-  step "7. drill (live)"
+  step "drill (live)"
   curl -s -X POST "$API/drill" -H 'content-type: application/json' -d '{"drill":"full"}' >/dev/null
-  wait_for 300 "curl -s $API/drill/status | grep -q '\"ended\":[0-9]'" || echo "  drill still running"
+  spin "fixing, testing, verifying" wait_for 300 "curl -s $API/drill/status | grep -q '\"ended\":[0-9]'" || echo "  drill still running"
   curl -s "$API/drill/status" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("  time to safe: %s s | %s" % (d.get("time_to_safe"), d.get("headline")))'
   show
 fi
