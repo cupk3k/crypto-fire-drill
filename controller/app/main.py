@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import advisory, approvals, telegram_bot
+from . import approvals, telegram_bot
 from .cvss import score
 from .drill import DRILLS, select
 from .models import ApproveReq, DrillReq, Finding, KillReq, TaskResult
@@ -262,7 +262,6 @@ async def findings():
     for f in sorted(store.findings.values(), key=lambda f: -(f.cvss.score or 0)):
         d = f.model_dump()
         d["mosca"] = mosca(f)
-        d["deadline"] = advisory.deadline(f)
         out.append(d)
     return out
 
@@ -270,19 +269,7 @@ async def findings():
 @app.get("/findings/{fid}")
 async def finding(fid: str):
     f = get_finding(fid)
-    return {**f.model_dump(), "mosca": mosca(f), "deadline": advisory.deadline(f)}
-
-
-def build_cbom() -> dict:
-    return advisory.cbom(list(store.findings.values()), (store.agent.get("info") or {}).get("host"))
-
-
-@app.get("/cbom")
-async def cbom():
-    """CycloneDX 1.6 Cryptography Bill of Materials from live handshakes + deployed configs."""
-    bom = build_cbom()
-    name = f"cbom-{(store.agent.get('info') or {}).get('host') or 'host'}.cdx.json"
-    return JSONResponse(bom, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return {**f.model_dump(), "mosca": mosca(f)}
 
 
 @app.get("/status")
@@ -365,5 +352,4 @@ async def reset():
 def app_api() -> dict:
     """What the Telegram bot may call. Same functions, same checks, same audit log as the dashboard."""
     return {"approve": do_approve, "reject": do_reject, "drill": do_drill, "scan": do_scan,
-            "headline": headline, "findings": lambda: store.findings, "drill_state": lambda: store.drill,
-            "deadline": advisory.deadline, "cbom": build_cbom}
+            "headline": headline, "findings": lambda: store.findings, "drill_state": lambda: store.drill}
