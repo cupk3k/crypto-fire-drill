@@ -189,7 +189,7 @@ def _host() -> list[Target]:
     return out
 
 
-SKIP_PROCS = {"docker-proxy", "containerd", "dockerd", "systemd-resolve", "cupsd", "mariadbd", "mysqld",
+SKIP_PROCS = {"docker-proxy", "tor", "privoxy", "polipo", "containerd", "dockerd", "systemd-resolve", "cupsd", "mariadbd", "mysqld",
               "chronyd", "dnsmasq", "rpcbind"}
 
 
