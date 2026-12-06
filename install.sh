@@ -86,6 +86,14 @@ install_native() {
   if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv git openssl ssh-audit iproute2 curl >/dev/null
   fi
+  v=$(openssl version 2>/dev/null | awk '{print $2}')
+  case "$v" in
+    3.[5-9]*|3.[1-9][0-9]*|[4-9].*) ;;
+    *) echo "OpenSSL ${v:-missing} on this host: the agent needs 3.5+ to test post-quantum (ML-KEM) handshakes." >&2
+       echo "Install with the agent in a container instead (it brings its own OpenSSL):  CFD_INSTALL=docker sh install.sh" >&2
+       echo "or override with CFD_ALLOW_OLD_OPENSSL=1 (TLS results will be wrong)." >&2
+       [ "${CFD_ALLOW_OLD_OPENSSL:-0}" = 1 ] || exit 1 ;;
+  esac
   if [ -d "$DIR/src/.git" ]; then git -C "$DIR/src" pull -q; else git clone -q --depth 1 -b "$BRANCH" "$REPO_URL" "$DIR/src"; fi
   python3 -m venv "$DIR/venv"
   "$DIR/venv/bin/pip" install -q -r "$DIR/src/agent/requirements.txt"

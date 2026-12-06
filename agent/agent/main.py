@@ -49,9 +49,27 @@ def handle(task: dict) -> dict:
     return out
 
 
+def openssl_check() -> dict:
+    """Our probes speak TLS with the local `openssl`. Without ML-KEM (OpenSSL < 3.5) every server would look
+    classical and every hybrid fix would fail its check: refuse instead of reporting wrong results."""
+    import subprocess
+    from .probes import library
+    try:
+        out = subprocess.run(["openssl", "version"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ""
+    lib = library.parse(out)
+    if not lib.get("pq_capable") and os.environ.get("CFD_ALLOW_OLD_OPENSSL") != "1":
+        raise SystemExit(f"OpenSSL {lib.get('openssl', 'not found')} here: the agent needs 3.5+ to test post-quantum "
+                         "(ML-KEM) handshakes. Run the agent as a container instead (CFD_INSTALL=docker sh install.sh), "
+                         "or set CFD_ALLOW_OLD_OPENSSL=1 to run anyway (TLS results will be wrong).")
+    return lib
+
+
 def main() -> None:
+    lib = openssl_check()
     ctl = Controller()
-    info = {"host": platform.node(), "mode": targets.MODE}
+    info = {"host": platform.node(), "mode": targets.MODE, "openssl": lib.get("openssl")}
     print(f"agent up: {info}")
     while True:
         try:
