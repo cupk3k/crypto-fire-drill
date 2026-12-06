@@ -33,6 +33,35 @@ Check OpenSSL first. It must be **3.5 or newer** (ML-KEM support):
 openssl version
 ```
 
+# Quick path: install the agent on the VM with one line
+
+No clone needed. Two commands: make the VM weak (lab only), then install agent + controller as services.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cupk3k/sunway-kiro-hackathon-dec-2026/main/lab/kali-setup.sh | sudo sh
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cupk3k/sunway-kiro-hackathon-dec-2026/main/install.sh | sudo CFD_CONTROLLER=1 sh
+```
+
+The second line installs to `/opt/cfd-agent`, starts two systemd services (`cfd-controller` on port 8000, `cfd-agent`), and prints the agent token. Then:
+
+```bash
+curl -X POST localhost:8000/scan
+```
+
+```bash
+curl -s localhost:8000/findings | python3 -m json.tool | less
+```
+
+Continue with the demo flow in Step 5 (dry run, drill, approve). Logs: `journalctl -u cfd-agent -f`. Uninstall: `sudo systemctl disable --now cfd-agent cfd-controller`.
+
+On a real server you install only the agent and point it at a controller elsewhere:
+`curl -fsSL .../install.sh | sudo CONTROLLER_URL=http://<controller-ip>:8000 AGENT_TOKEN=<token> sh`
+
+The steps below are the **full test with PASS/FAIL checks** (needs a clone). Run it before the quick path, or on a fresh VM.
+
 # Step 1: get the code
 
 ```bash
