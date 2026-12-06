@@ -40,7 +40,7 @@
   #banner.show { display: block; }
 
   /* layout */
-  #main { max-width: 1280px; margin: 0 auto; }
+  #main, header, #banner { max-width: 1280px; margin-left: auto; margin-right: auto; }
   .grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
@@ -411,7 +411,7 @@ const GROUPS = [
   { k: "person", name: "Needs a person", color: "#ffa42b", st: ["needs_human"] },
   { k: "fixed", name: "Fixed", color: "#2ed47a", st: ["fixed"] },
 ];
-const groupOf = (f) => GROUPS.find((g) => g.st.includes(f.status)) || GROUPS[0];
+const groupOf = (f) => (f.level === "never" && ["detected", "affected"].includes(f.status) ? GROUPS[3] : GROUPS.find((g) => g.st.includes(f.status)) || GROUPS[0]);
 const ROW_TEXT = { todo: "Not fixed yet", fixing: "Fixing now…", ok: "Needs your OK", person: "Needs a person", fixed: "Fixed ✓" };
 const ROW_PILL = { todo: "s-todo", fixing: "s-fixing", ok: "s-awaiting_approval", person: "s-needs_human", fixed: "s-fixed" };
 function area(f) {
@@ -531,7 +531,7 @@ function nextStep() {
   if (n("ok"))
     return { step: 3, title: `${s(n("ok"), "fix")} ${n("ok") === 1 ? "needs" : "need"} your OK`, text: "Each one was tested on a safe copy of the server and works. Look at the change, then approve or reject it.", btn: ["review", "Review now"] };
   if (fixable)
-    return { step: 2, title: `We found ${s(todo.length, "problem")}. ${fixable === todo.length ? (fixable === 1 ? "It" : "All") : fixable} can be fixed for you.`,
+    return { step: 2, title: `We found ${s(fixable + n("person"), "problem")}. ${n("person") ? fixable : fixable === 1 ? "It" : "All"} can be fixed for you.`,
       text: "Safe fixes go live and are checked right away (undone if the check fails). Risky ones wait for your OK. The rest get clear steps for a person.", btn: ["drill", "Fix them"] };
   if (todo.length || n("person"))
     return { step: 3, title: `${s(todo.length + n("person"), "item")} ${todo.length + n("person") === 1 ? "needs" : "need"} a person`, text: "The agent can't change these safely by itself. Click each one below to see what to do.", btn: ["scan", "Check again"], quiet: true };
@@ -582,8 +582,9 @@ function renderClock() {
   } else if (d.started && d.ended) {
     lab.textContent = "Time to safe"; big.textContent = fmtSecs(d.time_to_safe); big.className = "big done";
   } else if (d.dry_run) {
-    lab.textContent = "Preview"; big.textContent = "plans"; big.className = "big";
-    head.textContent = "Nothing changed. Click a problem to see its change.";
+    const n = S.findings.filter((f) => f.plan).length;
+    lab.textContent = "Preview"; big.textContent = String(n); big.className = "big";
+    head.textContent = n ? `change${n === 1 ? "" : "s"} ready, nothing applied. Click a problem to see it.` : "Nothing here the agent can change by itself.";
   } else {
     lab.textContent = "Time to safe"; big.textContent = "--"; big.className = "big";
   }
