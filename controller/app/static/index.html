@@ -81,6 +81,9 @@
 
   /* donut */
   .donut { display: block; margin: 0 auto 6px; }
+  .donut .seg { cursor: pointer; transition: opacity .2s, stroke-width .2s; }
+  .donut .seg:hover { stroke-width: 26; }
+  .donut .seg.dim { opacity: .25; }
   .legend { display: flex; flex-direction: column; gap: 4px; }
   .legend button { display: flex; align-items: center; gap: 10px; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer; text-align: left; }
   .legend button:hover { background: var(--panel2); }
@@ -574,7 +577,7 @@ function renderDonut() {
   let off = 0;
   const arcs = total ? GROUPS.map((g, i) => {
     const len = (counts[i] / total) * C; if (!len) return "";
-    const a = `<circle r="${R}" cx="80" cy="80" fill="none" stroke="${g.color}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(g.name)}: ${counts[i]}</title></circle>`;
+    const a = `<circle class="seg${S.filter && S.filter !== g.k ? " dim" : ""}" data-filter="${g.k}" r="${R}" cx="80" cy="80" fill="none" stroke="${g.color}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(g.name)}: ${counts[i]} (click to show only these)</title></circle>`;
     off += len; return a;
   }).join("") : `<circle r="${R}" cx="80" cy="80" fill="none" stroke="#263247" stroke-width="22"/>`;
   const fixed = counts[GROUPS.findIndex((g) => g.k === "fixed")];
