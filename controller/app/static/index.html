@@ -41,7 +41,9 @@
 
   /* layout */
   #main, header, #banner { max-width: 1280px; margin-left: auto; margin-right: auto; }
-  .grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
+  .grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: stretch; }
+  .grid > .card { display: flex; flex-direction: column; }
+  .grid > .card .tablewrap { flex: 1; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
   .stack > * + * { margin-top: 14px; }
