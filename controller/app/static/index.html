@@ -59,10 +59,21 @@
 
   /* next step (hero) */
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: center; margin-top: 16px; padding: 20px 22px; }
-  .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-  .steps span { padding: 4px 12px; border-radius: 999px; background: var(--panel2); color: var(--dim); font-size: 14px; font-weight: 600; }
-  .steps span.now { background: #c2410c; color: #fff; }
-  .steps span.past { color: var(--green); }
+  .steps { display: flex; align-items: flex-start; margin: 4px 0 22px; max-width: 760px; }
+  .steps .st { display: flex; flex-direction: column; align-items: center; text-align: center; width: 150px; flex: none; }
+  .steps .c { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; background: var(--panel2); border: 3px solid var(--line); color: var(--dim); transition: all .3s; }
+  .steps .t { margin-top: 8px; font-weight: 700; font-size: 17px; color: var(--dim); }
+  .steps .d { font-size: 13px; color: var(--dim); margin-top: 2px; }
+  .steps .ln { flex: 1; height: 4px; background: var(--line); border-radius: 2px; margin-top: 24px; min-width: 30px; position: relative; overflow: hidden; }
+  .steps .ln i { position: absolute; inset: 0; width: 0; background: var(--green); transition: width .5s; }
+  .steps .ln.past i { width: 100%; }
+  .steps .ln.half i { width: 50%; background: linear-gradient(90deg, var(--green), var(--orange)); }
+  .steps .st.past .c { background: #0f4a2b; border-color: var(--green); color: var(--green); }
+  .steps .st.past .t { color: var(--green); }
+  .steps .st.now .c { background: #c2410c; border-color: var(--orange); color: #fff; box-shadow: 0 0 0 6px rgba(255,164,43,.18); animation: ring 1.6s ease-in-out infinite; }
+  .steps .st.now .t { color: var(--text); }
+  .steps .st.now .d { color: var(--muted); }
+  @keyframes ring { 50% { box-shadow: 0 0 0 10px rgba(255,164,43,.08); } }
   .card h2.next-title { font-size: 28px; font-weight: 800; margin: 0 0 6px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .next-text { color: var(--muted); font-size: 17px; margin: 0 0 16px; max-width: 720px; }
   .paused { background: #3a1219; border: 1px solid var(--red); color: #ffc2c8; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; display: flex; gap: 12px; align-items: center; font-weight: 600; }
@@ -539,8 +550,12 @@ function nextStep() {
 
 function renderNext() {
   const x = nextStep(), st = S.status || {};
-  $("steps").innerHTML = ["1  Check", "2  Fix", "3  Review"].map((t, i) =>
-    `<span class="${i + 1 === x.step && !x.done ? "now" : i + 1 < x.step || x.done ? "past" : ""}">${i + 1 < x.step || x.done ? "✓ " : ""}${t}</span>`).join("");
+  const STEPS = [["Check", "Find weak encryption"], ["Fix", "Apply the safe fixes"], ["Review", "Approve or hand over"]];
+  const state = (i) => (x.done || i + 1 < x.step ? "past" : i + 1 === x.step ? "now" : "");
+  const html = STEPS.map(([t, d], i) =>
+    (i ? `<div class="ln ${state(i) === "past" || state(i) === "now" ? "past" : state(i - 1) === "now" ? "half" : ""}"><i></i></div>` : "") +
+    `<div class="st ${state(i)}"><div class="c">${state(i) === "past" ? "✓" : i + 1}</div><div class="t">${t}</div><div class="d">${d}</div></div>`).join("");
+  if ($("steps").innerHTML !== html) $("steps").innerHTML = html;
   $("nextTitle").textContent = x.title;
   $("nextText").textContent = x.text;
   const key = x.btn ? x.btn.join("|") + x.quiet : "";
