@@ -428,6 +428,8 @@ function renderRows() {
 }
 
 const BAD_EV = /fail|reject|regress|circuit|kill/; const GOOD_EV = /fixed|done|ok|approved|restored/; const ASK_EV = /shadow|await/;
+const EV_NAME = { shadow_ok: "tested on a copy: works", shadow_failed: "test on a copy failed", triaged: "sorted",
+  lab_restored: "weak lab restored", lab_restore_requested: "restore weak lab requested" };
 function renderAudit() {
   const a = S.audit.slice().reverse();
   if (!a.length) { $("audit").innerHTML = `<div class="empty">No events yet</div>`; return; }
@@ -436,7 +438,7 @@ function renderAudit() {
     const cls = BAD_EV.test(event) && !/approved/.test(event) ? "bad" : GOOD_EV.test(event) ? "good" : ASK_EV.test(event) ? "ask" : "";
     const detail = Object.entries(rest).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))
       .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join("  ");
-    return `<div class="ev"><span class="t">${clockTime(ts)}</span> <span class="e ${cls}">${esc(label(event))}</span>
+    return `<div class="ev"><span class="t">${clockTime(ts)}</span> <span class="e ${cls}">${esc(EV_NAME[event] || label(event))}</span>
       ${finding ? `<div class="f">${esc(finding)}</div>` : ""}${detail ? `<div class="d">${esc(detail.length > 220 ? detail.slice(0, 220) + "…" : detail)}</div>` : ""}</div>`;
   }).join("");
 }
@@ -449,7 +451,7 @@ function diffHtml(plan) {
   }).join("");
 }
 
-function proofCol(name, ev, before) {
+function proofCol(name, ev, before, label) {
   before = before || {};
   if (!ev || typeof ev !== "object" || !Object.keys(ev).length) return "";
   const shown = ["group", "version", "kex"];
@@ -462,7 +464,7 @@ function proofCol(name, ev, before) {
   };
   const main = shown.filter((k) => k in ev).map((k) => kv(k, ev[k])).join("");
   const other = Object.keys(ev).filter((k) => !shown.includes(k)).map((k) => kv(k, ev[k])).join("");
-  return `<div class="col ${esc(name)}"><div class="h">${esc(name)}</div>${main}${other}</div>`;
+  return `<div class="col ${esc(name)}"><div class="h">${esc(label || name)}</div>${main}${other}</div>`;
 }
 
 function renderDetail() {
@@ -474,7 +476,11 @@ function renderDetail() {
   S.lastDetailKey = key;
   const c = f.cvss || {}, ev = f.evidence || {}, src = f.source || {};
   const srcTxt = Object.keys(src).length ? Object.entries(src).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n") : "";
-  const proof = ["before", "shadow", "after"].map((k) => proofCol(k, ev[k], k === "before" ? null : ev.before)).join("");
+  // Before / After only. Until the fix is live, "after" is the result measured on the test copy.
+  const afterEv = ev.after || ev.shadow;
+  const afterLabel = ev.after ? "after (live)" : "after (tested, not live yet)";
+  const proof = proofCol("before", ev.before) + (afterEv ? proofCol("after", afterEv, ev.before, afterLabel) : "");
+  const why = f.report ? `<h4>${f.status === "fixed" ? "Why this change" : f.level === "never" || f.status === "needs_human" ? "Next step for a person" : "Why this change"}</h4><div class="box">${esc(f.report)}</div>` : "";
   const appr = f.status === "awaiting_approval" && f.approval;
   $("detail").innerHTML = `
     <h3><span class="dot ${esc(f.risk)}"></span> ${esc(f.title)}</h3>
@@ -486,19 +492,18 @@ function renderDetail() {
       ${f.endpoint ? `<span class="mono">${esc(f.endpoint)}</span>` : ""}
     </div>
     ${appr ? `<div class="approve">
-      <div><b>Waiting for your approval.</b> Tested on a shadow copy. The token is bound to this exact diff.</div>
+      <div><b>Waiting for your approval.</b> The change below was tried on a safe copy of the server first and it works. Approve to apply it live (your approval covers only this exact change).</div>
       <div>Expires in <span class="cd" data-expires="${Number(f.approval.expires) || 0}">--</span></div>
       <div class="row"><button class="btn go" id="approveBtn">Approve</button><button class="btn stop" id="rejectBtn">Reject</button></div>
     </div>` : ""}
-    ${proof ? `<h4>Proof (live handshake)</h4><div class="proof">${proof}</div>` : ""}
-    ${f.reason ? `<h4>Reason</h4><div class="box">${esc(f.reason)}</div>` : ""}
-    ${f.report ? `<h4>${f.status === "fixed" ? "Why it mattered" : f.level === "never" || f.status === "needs_human" ? "Next step for a human" : "Why"}</h4><div class="box">${esc(f.report)}</div>` : ""}
-    ${f.plan ? `<h4>Plan</h4><pre class="diff">${diffHtml(f.plan)}</pre>` : ""}
+    ${why}
+    ${f.plan ? `<h4>What changes</h4><pre class="diff">${diffHtml(f.plan)}</pre>` : ""}
+    ${proof ? `<h4>Before / after (real handshake)</h4><div class="proof">${proof}</div>` : ""}
+    ${f.reason ? `<h4>Note</h4><div class="box">${esc(f.reason)}</div>` : ""}
     ${srcTxt ? `<h4>Source</h4><div class="box mono">${esc(srcTxt)}</div>` : ""}
     <h4>CVSS</h4><div class="box"><b>${c.score != null ? Number(c.score).toFixed(1) : "-"}</b> ${esc(c.severity || "")}<br><span class="mono" style="font-size:14px">${esc(c.vector || "no vector")}</span></div>
     ${(f.owasp || []).length ? `<h4>OWASP</h4><div>${f.owasp.map((o) => `<span class="owasp">${esc(o)}</span>`).join("")}</div>` : ""}
     <h4>Asset / Mosca</h4><div class="box">${esc(f.asset || "no asset label")} · shelf life ${esc(f.shelf_life_years)} y · ${moscaCell(f.mosca)}</div>
-    ${f.observed && Object.keys(f.observed).length ? `<h4>Observed</h4><div class="box mono" style="font-size:13px">${esc(JSON.stringify(f.observed, null, 2))}</div>` : ""}
   `;
   if (appr) {
     const id = encodeURIComponent(f.id);
