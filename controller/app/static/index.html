@@ -221,7 +221,6 @@
       <select id="drillPick"><option value="full">Everything not quantum-safe</option></select>
       <button class="btn" data-act="dryrun">Preview fixes<small>Shows each change, applies nothing</small></button>
       <button class="btn" data-act="kill" id="killBtn">Pause all fixes<small>Emergency stop: nothing gets changed until you resume</small></button>
-      <button class="btn" data-act="restore" id="restoreBtn" style="display:none">Restore weak lab<small>Lab only: undo every fix on the lab servers, then check again</small></button>
       <button class="btn" data-act="reset">Clear this page<small>Forgets findings and history here. Fixes on servers stay.</small></button>
       <button class="btn" id="tokenBtn">Admin token<small>Needed only if the controller asks for one</small></button>
     </div>
@@ -237,7 +236,7 @@
       <h2 class="next-title" id="nextTitle">Loading…</h2>
       <p class="next-text" id="nextText"></p>
       <div id="progress"></div>
-      <div class="controls" id="nextBtns"></div>
+      <div class="controls"><span class="controls" id="nextBtns"></span><button class="btn" data-act="restore" id="restoreBtn" style="display:none" title="Lab only: undo every fix on the lab servers (weak settings back), then check again">↺ Restore weak lab</button></div>
       <div class="drillname" id="drillName"></div>
     </div>
     <div class="clock">
@@ -583,8 +582,8 @@ function renderClock() {
     lab.textContent = "Time to safe"; big.textContent = fmtSecs(d.time_to_safe); big.className = "big done";
   } else if (d.dry_run) {
     const n = S.findings.filter((f) => f.plan).length;
-    lab.textContent = "Preview"; big.textContent = String(n); big.className = "big";
-    head.textContent = n ? `change${n === 1 ? "" : "s"} ready, nothing applied. Click a problem to see it.` : "Nothing here the agent can change by itself.";
+    lab.textContent = "Time to safe"; big.textContent = "--"; big.className = "big";
+    head.textContent = n ? `Preview only: ${n} change${n === 1 ? "" : "s"} ready, nothing applied` : "Preview only: nothing applied";
   } else {
     lab.textContent = "Time to safe"; big.textContent = "--"; big.className = "big";
   }
