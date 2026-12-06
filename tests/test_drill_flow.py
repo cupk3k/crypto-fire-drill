@@ -96,3 +96,29 @@ def test_import_code_findings():
     c.post("/drill", json={"drill": "full"})
     assert take(c) is None  # code findings are never sent to the server agent
     assert c.get("/findings/studentpay:md5-password").json()["status"] == "needs_human"
+
+
+def test_admin_token(monkeypatch):
+    import app.main as m
+    store.reset()
+    c = TestClient(app)
+    monkeypatch.setattr(m, "ADMIN_TOKEN", "s3cret")
+    assert c.post("/scan").status_code == 401
+    assert c.post("/scan", headers={"X-Admin-Token": "s3cret"}).status_code == 200
+    assert c.get("/findings").status_code == 200  # reads stay open
+    assert c.get("/").status_code == 200
+
+
+def test_telegram_approve_path():
+    import app.main as m
+    from app import approvals, telegram_bot
+    store.reset()
+    f = m.Finding(**{**FINDINGS[1], "status": "awaiting_approval", "plan": "--- a\n+++ b\n+x\n"})
+    f.approval = approvals.issue(f.id, approvals.plan_hash(f.plan))
+    store.findings[f.id] = f
+    telegram_bot._api.update(m.app_api())
+    assert telegram_bot._act("a", "nope", "telegram:@x").startswith("Finding not found")
+    out = telegram_bot._act("a", f.id, "telegram:@nurse")
+    assert out.startswith("Approved by @nurse") and store.findings[f.id].status == "fixing"
+    assert telegram_bot._act("a", f.id, "telegram:@nurse").startswith("Not done")  # no double approve
+    assert any(a["event"] == "approved" and a["via"] == "telegram:@nurse" for a in store.audit)

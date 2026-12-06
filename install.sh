@@ -68,7 +68,8 @@ EOF
 install_controller() {
   "$DIR/venv/bin/pip" install -q -r "$DIR/src/controller/requirements.txt"
   SECRET=$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  printf 'AGENT_TOKEN=%s\nAPPROVAL_SECRET=%s\nAUDIT_PATH=/var/lib/cfd/audit.jsonl\n' "$AGENT_TOKEN" "$SECRET" > /etc/cfd/controller.env
+  printf 'AGENT_TOKEN=%s\nAPPROVAL_SECRET=%s\nAUDIT_PATH=/var/lib/cfd/audit.jsonl\nCFD_ADMIN_TOKEN=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' \
+    "$AGENT_TOKEN" "$SECRET" "${CFD_ADMIN_TOKEN:-}" "${TELEGRAM_TOKEN:-}" "${TELEGRAM_CHAT_ID:-}" > /etc/cfd/controller.env
   unit cfd-controller "Crypto Fire Drill controller" /etc/cfd/controller.env "$DIR/src/controller" \
     "$DIR/venv/bin/python -m uvicorn app.main:app --host $API_HOST --port 8000"
   i=0

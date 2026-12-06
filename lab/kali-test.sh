@@ -36,6 +36,7 @@ ok "deps installed"
 step "3. controller on $HOST:8000"
 pkill -f "uvicorn app.main:app" 2>/dev/null; pkill -f "agent.main" 2>/dev/null; sleep 1
 (cd controller && AGENT_TOKEN="$TOKEN" AUDIT_PATH="$LOGS/audit.jsonl" \
+  TELEGRAM_TOKEN="${TELEGRAM_TOKEN:-}" TELEGRAM_CHAT_ID="${TELEGRAM_CHAT_ID:-}" \
   nohup ../.venv/bin/python -m uvicorn app.main:app --host "$HOST" --port 8000 > "$LOGS/controller.log" 2>&1 &)
 if wait_for 30 "curl -sf $API/status"; then ok "controller up"; else bad "controller up (see $LOGS/controller.log)"; exit 1; fi
 

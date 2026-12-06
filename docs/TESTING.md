@@ -119,19 +119,37 @@ Stop everything:
 sudo pkill -f agent.main; sudo pkill -f 'uvicorn app.main:app'
 ```
 
-# Step 4: see it in a browser (optional)
+# Step 4: dashboard in a browser
 
-The API page is at `http://127.0.0.1:8000/docs` inside the VM. To open it from the Windows browser, run the test with the API open to the VM network (lab only: the API has no login yet):
+The dashboard is at `http://127.0.0.1:8000/` inside the VM (API docs at `/docs`). To open it from the Windows browser, open the API to the VM network and set an admin token so nobody else on the network can press buttons:
 
 ```bash
-sudo CFD_CONTROLLER_HOST=0.0.0.0 sh lab/kali-test.sh
+sudo CFD_CONTROLLER_HOST=0.0.0.0 CFD_ADMIN_TOKEN=pick-a-word sh lab/kali-test.sh
 ```
+
+(with the one-line install: `curl -fsSL .../install.sh | sudo CFD_CONTROLLER=1 CFD_CONTROLLER_HOST=0.0.0.0 CFD_ADMIN_TOKEN=pick-a-word sh`)
 
 ```bash
 ip -4 addr show | grep inet
 ```
 
-Then browse `http://<vm-ip>:8000/docs` from Windows (VM network set to Bridged or Host-only).
+Then browse `http://<vm-ip>:8000/` from Windows (VM network set to Bridged or Host-only). The first button press asks for the admin token. Reading needs no token.
+
+Note: with `CFD_ADMIN_TOKEN` set, the test script's own curl calls need it too, so run the PASS/FAIL test once **without** it first.
+
+# Step 4b: Telegram approvals
+
+1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.
+2. Start the controller with the token (chat id empty for now), send `/start` to your bot: it replies with the chat id.
+3. Restart with both values. Only that chat can approve.
+
+```bash
+sudo TELEGRAM_TOKEN=<token> TELEGRAM_CHAT_ID=<chat id> sh lab/kali-test.sh
+```
+
+(one-line install: add the same two variables before `sh`; they land in `/etc/cfd/controller.env`)
+
+During a drill the bot posts the waiting fix with the shadow-test proof and the diff, plus **Approve** / **Reject** buttons, and posts Time-to-Safe when the drill ends. Commands: `/status`, `/scan`, `/drill [full|ecdh-x25519|rsa]`, `/pending`. The VM needs internet; no public URL is needed (the bot polls Telegram). Keep the token out of git.
 
 # Step 5: drive it by hand (demo flow)
 
@@ -193,9 +211,9 @@ Logs: `journalctl -u cfd-agent -f`. For servers that run everything in Docker, a
 
 | Who | What to connect | How |
 |---|---|---|
-| A (dashboard) | read state | poll `GET /status`, `/findings`, `/drill/status`, `/audit` every 1-2 s |
+| A (dashboard) | read state | a working reference dashboard is served at `/` (`controller/app/static/index.html`); reuse or replace it. Poll `GET /status`, `/findings`, `/drill/status`, `/audit` every 1-2 s |
 | A (dashboard) | buttons | `POST /scan`, `/dryrun`, `/drill`, `/findings/{id}/approve` with `approval.token`, `/findings/{id}/reject`, `/killswitch` |
-| B (Telegram bot) | approval message | add `controller/app/telegram_bot.py` with `send_approval(finding)`; the controller calls it when a fix waits for approval. Use long polling (no public URL needed). Button press = the approve call above. Keep the bot token in `.env`. |
+| B (Telegram bot) | approval message | built: `controller/app/telegram_bot.py` (long polling, Approve/Reject buttons, /status /scan /drill /pending). Set `TELEGRAM_TOKEN` + `TELEGRAM_CHAT_ID` (Step 4b). Extend wording / commands there. |
 | Jared (layer 7) | code findings | when the code scanner is ready, `POST /findings/import` with header `X-Agent-Token`, a JSON list in `contract/finding.schema.json` shape, `layer: "application"`. They show up in the same list and drill (reported, never auto-fixed on the server). |
 | Cybersecurity | playbooks | `agent/agent/playbooks/*.yaml` (edits, verify checks, OWASP, CVSS vector). Apache: `apache-*.yaml`, nginx: `nginx-*.yaml`. |
 
@@ -225,4 +243,4 @@ Example code finding for Jared's importer:
 - Layer 7 app code (waits for the app code base), and HTTP-level checks such as HSTS and cookie flags.
 - Apache/nginx inside Docker on Kali (the Docker mode is built and was tested with nginx; Apache-in-Docker is next).
 - macOS and Windows servers (roadmap). Kubernetes (parked).
-- The API has no login yet: keep it on the VM network for the demo.
+- The API login is one shared admin token (`CFD_ADMIN_TOKEN`), not per-user accounts.

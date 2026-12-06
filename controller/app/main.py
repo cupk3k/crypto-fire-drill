@@ -7,20 +7,38 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 
-from . import approvals
+from . import approvals, telegram_bot
 from .cvss import score
 from .drill import DRILLS, select
 from .models import ApproveReq, DrillReq, Finding, KillReq, TaskResult
 from .store import store
 
 AGENT_TOKEN = os.environ.get("AGENT_TOKEN", "dev-token")
+ADMIN_TOKEN = os.environ.get("CFD_ADMIN_TOKEN", "")  # empty = no login (lab on a private network only)
+STATIC = os.path.join(os.path.dirname(__file__), "static", "index.html")
 CRQC_YEAR = int(os.environ.get("CRQC_YEAR", "2035"))  # assumption for Mosca z
 MIGRATION_YEARS = {"auto": 0.1, "ask": 0.5, "never": 2.0}  # rough y per level
 IN_PROGRESS = ("affected", "fixing", "awaiting_approval")
 
 app = FastAPI(title="Crypto Fire Drill")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.on_event("startup")
+async def _start_bot() -> None:
+    telegram_bot.start(app_api())
+
+
+@app.on_event("shutdown")
+async def _stop_bot() -> None:
+    await telegram_bot.stop()
+
+
+def admin_auth(x_admin_token: Optional[str] = Header(None)) -> None:
+    if ADMIN_TOKEN and x_admin_token != ADMIN_TOKEN:
+        raise HTTPException(401, "admin token required")
 
 
 def agent_auth(x_agent_token: Optional[str] = Header(None)) -> None:
@@ -51,6 +69,13 @@ def check_done() -> None:
     d["ended"] = time.time()
     d["time_to_safe"] = round(d["ended"] - d["started"], 1)
     store.audit_log("drill_done", None, drill=d["name"], time_to_safe=d["time_to_safe"], summary=summary())
+    telegram_bot.send_text(f"Drill '{d['name']}' done. Time-to-Safe {d['time_to_safe']} s. {headline()}")
+
+
+def headline() -> str:
+    c = summary()
+    return (f"{c.get('fixed', 0)} fixed, {c.get('awaiting_approval', 0)} waiting for approval, "
+            f"{c.get('needs_human', 0)} need a human")
 
 
 def summary() -> dict:
@@ -159,11 +184,22 @@ async def import_findings(items: list[Finding]):
 
 # ---------------- dashboard / bot side ----------------
 
-@app.post("/scan")
-async def scan():
+@app.get("/", include_in_schema=False)
+async def dashboard():
+    if os.path.exists(STATIC):
+        return FileResponse(STATIC)
+    return JSONResponse({"service": "crypto-fire-drill controller", "docs": "/docs"})
+
+
+def do_scan(via: str = "dashboard") -> dict:
     t = store.enqueue("scan")
-    store.audit_log("scan_requested", None)
+    store.audit_log("scan_requested", None, via=via)
     return {"task": t.id}
+
+
+@app.post("/scan", dependencies=[Depends(admin_auth)])
+async def scan():
+    return do_scan()
 
 
 @app.get("/drills")
@@ -179,7 +215,7 @@ def _selected(drill: str) -> list[Finding]:
     return select(list(store.findings.values()), drill)
 
 
-@app.post("/dryrun")
+@app.post("/dryrun", dependencies=[Depends(admin_auth)])
 async def dryrun(req: DrillReq):
     chosen = _selected(req.drill)
     t = store.enqueue("plan", chosen)
@@ -188,14 +224,18 @@ async def dryrun(req: DrillReq):
     return {"task": t.id, "findings": [f.id for f in chosen]}
 
 
-@app.post("/drill")
+@app.post("/drill", dependencies=[Depends(admin_auth)])
 async def drill(req: DrillReq):
-    chosen = _selected(req.drill)
+    return do_drill(req.drill)
+
+
+def do_drill(name: str, via: str = "dashboard") -> dict:
+    chosen = _selected(name)
     if not chosen:
         return {"started": False, "reason": "nothing affected"}
     now = time.time()
-    store.drill = {"name": req.drill, "started": now, "ended": None, "time_to_safe": None, "dry_run": False}
-    store.audit_log("drill_started", None, drill=req.drill, findings=[f.id for f in chosen])
+    store.drill = {"name": name, "started": now, "ended": None, "time_to_safe": None, "dry_run": False}
+    store.audit_log("drill_started", None, drill=name, via=via, findings=[f.id for f in chosen])
     for f in chosen:
         f.status = "affected"
         if f.layer == "application":  # code fixes run in the code pipeline, not on the server
@@ -252,35 +292,39 @@ async def drill_status():
     d = dict(store.drill)
     if d["started"] and not d["ended"]:
         d["elapsed"] = round(time.time() - d["started"], 1)
-    c = summary()
-    d["headline"] = (
-        f"{c.get('fixed', 0)} fixed, {c.get('awaiting_approval', 0)} waiting for approval, "
-        f"{c.get('needs_human', 0)} need a human"
-    )
+    d["headline"] = headline()
     return d
 
 
-@app.post("/findings/{fid}/approve")
-async def approve(fid: str, req: ApproveReq):
+def do_approve(fid: str, token: str, via: str) -> dict:
     f = get_finding(fid)
     if f.status != "awaiting_approval":
         raise HTTPException(409, f"finding is {f.status}, not awaiting approval")
-    ok, why = approvals.check(req.token, f.id, approvals.plan_hash(f.plan))
+    ok, why = approvals.check(token, f.id, approvals.plan_hash(f.plan))
     if not ok:
-        store.audit_log("approval_rejected", f.id, via=req.via, reason=why)
+        store.audit_log("approval_rejected", f.id, via=via, reason=why)
         raise HTTPException(403, why)
     f.status = "fixing"
     store.enqueue("fix", [f], "live")
-    store.audit_log("approved", f.id, via=req.via)
+    store.audit_log("approved", f.id, via=via)
     return {"ok": True}
 
 
-@app.post("/findings/{fid}/reject")
-async def reject(fid: str, via: str = "dashboard"):
+def do_reject(fid: str, via: str) -> dict:
     f = get_finding(fid)
     f.status, f.reason, f.approval = "needs_human", f"rejected via {via}", None
     store.audit_log("rejected", f.id, via=via)
     return {"ok": True}
+
+
+@app.post("/findings/{fid}/approve", dependencies=[Depends(admin_auth)])
+async def approve(fid: str, req: ApproveReq):
+    return do_approve(fid, req.token, req.via)
+
+
+@app.post("/findings/{fid}/reject", dependencies=[Depends(admin_auth)])
+async def reject(fid: str, via: str = "dashboard"):
+    return do_reject(fid, via)
 
 
 @app.get("/audit")
@@ -288,15 +332,21 @@ async def audit(limit: int = 200):
     return store.audit[-limit:]
 
 
-@app.post("/killswitch")
+@app.post("/killswitch", dependencies=[Depends(admin_auth)])
 async def killswitch(req: KillReq):
     store.kill_switch = req.on
     store.audit_log("killswitch", None, on=req.on)
     return {"kill_switch": store.kill_switch}
 
 
-@app.post("/reset")
+@app.post("/reset", dependencies=[Depends(admin_auth)])
 async def reset():
     store.reset()
     store.audit_log("reset", None)
     return {"ok": True}
+
+
+def app_api() -> dict:
+    """What the Telegram bot may call. Same functions, same checks, same audit log as the dashboard."""
+    return {"approve": do_approve, "reject": do_reject, "drill": do_drill, "scan": do_scan,
+            "headline": headline, "findings": lambda: store.findings, "drill_state": lambda: store.drill}

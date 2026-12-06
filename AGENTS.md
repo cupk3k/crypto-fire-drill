@@ -43,8 +43,8 @@ Local docker lab, after drill + approval: "3 fixed, 0 waiting for approval, 5 ne
 ## Who owns what
 - Jing: controller + agent.
 - Cybersecurity: probes, playbooks, least-privilege story.
-- A: dashboard (polls `/status`, `/findings`, `/drill/status`, `/audit`; approve = POST `/findings/{id}/approve` with `finding.approval.token`).
-- B: lab targets + Telegram bot (`controller/app/telegram_bot.py` with `send_approval(finding)`), demo story.
+- A: dashboard. A reference one is served at `/` from `controller/app/static/index.html` (polls `/status`, `/findings`, `/drill/status`, `/audit`; approve = POST `/findings/{id}/approve` with `finding.approval.token`; sends `X-Admin-Token` when `CFD_ADMIN_TOKEN` is set).
+- B: Telegram bot is built (`controller/app/telegram_bot.py`, env `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID`), demo story.
 
 ## Rules
 - Scan only our own lab. Never commit `.env` or tokens.
