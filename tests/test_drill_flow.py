@@ -122,3 +122,33 @@ def test_telegram_approve_path():
     assert out.startswith("Approved by @nurse") and store.findings[f.id].status == "fixing"
     assert telegram_bot._act("a", f.id, "telegram:@nurse").startswith("Not done")  # no double approve
     assert any(a["event"] == "approved" and a["via"] == "telegram:@nurse" for a in store.audit)
+
+
+def test_telegram_deadlines_and_cbom(monkeypatch):
+    import asyncio
+    import app.main as m
+    from app import telegram_bot
+    store.reset()
+    for raw in FINDINGS:
+        f = m.Finding(**raw)
+        store.findings[f.id] = f
+    telegram_bot._api.update(m.app_api())
+    monkeypatch.setattr(telegram_bot, "CHAT", "42")
+    sent, files = [], []
+
+    async def fake_call(method, **kw):
+        sent.append((method, kw))
+        return {"ok": True}
+
+    async def fake_file(chat, name, data, caption):
+        files.append((name, data, caption))
+        return {"ok": True}
+
+    monkeypatch.setattr(telegram_bot, "_call", fake_call)
+    monkeypatch.setattr(telegram_bot, "_send_file", fake_file)
+    msg = lambda t: {"message": {"chat": {"id": 42}, "text": t, "from": {"username": "jing"}}}  # noqa: E731
+    asyncio.run(telegram_bot._handle(msg("/deadlines")))
+    assert "2035" in sent[-1][1]["text"] and sent[-1][1]["parse_mode"] == "HTML"
+    asyncio.run(telegram_bot._handle(msg("/cbom")))
+    name, data, caption = files[-1]
+    assert name.endswith(".json") and b'"bomFormat": "CycloneDX"' in data and "quantum-safe" in caption

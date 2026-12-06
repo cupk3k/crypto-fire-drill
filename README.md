@@ -74,7 +74,8 @@ Kubernetes support (`agent/agent/k8s.py`, `agent/agent.yaml`, `CFD_MODE=k8s`) is
 | POST | `/scan` | queue a scan |
 | POST | `/dryrun` `{drill}` | plans only, nothing changes |
 | POST | `/drill` `{drill}` | run the drill (`ecdh-x25519`, `rsa`, `full`) |
-| GET | `/findings`, `/status`, `/drill/status`, `/audit` | read state |
+| GET | `/findings`, `/status`, `/drill/status`, `/audit` | read state (each finding also carries `mosca` and `deadline`: NIST IR 8547 2030/2035, NACSA 2035) |
+| GET | `/cbom` | CycloneDX 1.6 Cryptography Bill of Materials built from live handshakes + deployed configs |
 | POST | `/findings/{id}/approve` `{token, via}` | approve an ask fix |
 | POST | `/findings/{id}/reject` | reject it |
 | POST | `/killswitch` `{on}` | stop all fixes |

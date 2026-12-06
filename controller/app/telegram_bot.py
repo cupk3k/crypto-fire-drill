@@ -54,6 +54,8 @@ COMMANDS = [
     {"command": "scan", "description": "Scan now"},
     {"command": "drill", "description": "Run a drill: full | ecdh-x25519 | rsa"},
     {"command": "pending", "description": "Re-send fixes waiting for approval"},
+    {"command": "deadlines", "description": "When each weak algorithm stops being allowed (NIST, NACSA)"},
+    {"command": "cbom", "description": "Crypto inventory as a CycloneDX CBOM file"},
     {"command": "help", "description": "List commands"},
 ]
 
@@ -78,6 +80,33 @@ def send_text(text: str) -> None:
         _spawn(_call("sendMessage", chat_id=CHAT, text=text))
 
 
+async def _send_file(chat: str, name: str, data: bytes, caption: str) -> dict:
+    async with httpx.AsyncClient(timeout=40) as c:
+        r = await c.post(f"{API}/sendDocument", data={"chat_id": chat, "caption": caption[:1000]},
+                         files={"document": (name, data, "application/json")})
+        d = r.json()
+        if not d.get("ok"):
+            print(f"[telegram] sendDocument failed: {d.get('description')}")
+        return d
+
+
+def deadlines_text(findings, deadline_fn) -> str:
+    open_ = [f for f in findings if f.status != "fixed"]
+    rows = []
+    for f in sorted(open_, key=lambda f: -(f.cvss.score or 0)):
+        d = deadline_fn(f)
+        if not d:
+            continue
+        when = d["status"] if d["status"] == "non-compliant now" else f"deprecated {d['deprecated_after']}, disallowed {d['disallowed_after']}"
+        rows.append(f"• <b>{html.escape(f.workload)}</b>: {html.escape(f.title)}\n  {html.escape(when)}")
+    fixed = sum(f.status == "fixed" for f in findings)
+    if not rows:
+        return f"Nothing open with a deadline. {fixed} fixed."
+    return ("<b>Deadlines for open findings</b>\n" + "\n".join(rows[:15])
+            + f"\n\n{fixed} already fixed. Source: NIST IR 8547 (final, Oct 2026): classical key exchange and "
+              "signatures deprecated after 2030, disallowed after 2035. Malaysia's NACSA roadmap: full migration by 2035.")
+
+
 def send_approval(f) -> None:
     if not (enabled() and CHAT):
         return
@@ -85,10 +114,12 @@ def send_approval(f) -> None:
     proof = ", ".join(f"{k}={v}" for k, v in shadow.items() if k in ("version", "group", "tls13", "rsa_kex"))
     mins = max(int(((f.approval or {}).get("expires", time.time()) - time.time()) // 60), 0)
     diff = "\n".join(l for l in (f.plan or "").splitlines() if l.startswith(("+", "-")) and not l.startswith(("+++", "---")))
+    dl = _api["deadline"](f) if "deadline" in _api else None
     text = (f"<b>Approval needed</b>: {html.escape(f.title)}\n"
             f"<b>{html.escape(f.workload)}</b> ({html.escape(f.asset or 'unknown asset')}), CVSS {f.cvss.score}\n"
             f"Shadow test passed: {html.escape(proof or 'ok')}\n"
-            f"<pre>{html.escape(diff[:1500])}</pre>\n"
+            + (f"Deadline: {html.escape(dl['summary'])}\n" if dl else "")
+            + f"<pre>{html.escape(diff[:1500])}</pre>\n"
             f"Expires in {mins} min.")
     kb = {"inline_keyboard": [[{"text": "Approve", "callback_data": f"a:{f.id}"[:64]},
                                {"text": "Reject", "callback_data": f"r:{f.id}"[:64]}]]}
@@ -164,6 +195,19 @@ async def _handle(u: dict) -> None:
             reply = f"Drill started on {len(r.get('findings', []))} findings." if r.get("started") else r.get("reason", "")
         except Exception as e:  # noqa: BLE001
             reply = f"Drill not started: {getattr(e, 'detail', e)}"
+    elif cmd == "/deadlines":
+        await _call("sendMessage", chat_id=chat, text=deadlines_text(list(_api["findings"]().values()), _api["deadline"]),
+                    parse_mode="HTML")
+        return
+    elif cmd == "/cbom":
+        import json
+        from . import advisory
+        bom = _api["cbom"]()
+        q = advisory.quantum_summary(bom)
+        cap = (f"CBOM (CycloneDX 1.6) from live handshakes: {q['services']} services, {q['algorithms']} algorithms, "
+               f"{q['quantum_safe']} quantum-safe ({', '.join(q['safe_names']) or 'none'}).")
+        await _send_file(chat, "cbom.cdx.json", json.dumps(bom, indent=1).encode(), cap)
+        return
     elif cmd == "/pending":
         waiting = [f for f in _api["findings"]().values() if f.status == "awaiting_approval"]
         for f in waiting:

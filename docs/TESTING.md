@@ -186,7 +186,7 @@ sudo TELEGRAM_TOKEN=<token> TELEGRAM_CHAT_ID=<chat id> sh lab/kali-test.sh
 
 (one-line install: add the same two variables before `sh`; they land in `/etc/cfd/controller.env`)
 
-During a drill the bot posts the waiting fix with the shadow-test proof and the diff, plus **Approve** / **Reject** buttons, and posts Time-to-Safe when the drill ends. Commands (also in Telegram's `/` menu): `/status`, `/scan`, `/drill [full|ecdh-x25519|rsa]`, `/pending`, `/help`. The VM needs internet; no public URL is needed (the bot polls Telegram). Keep the token out of git.
+During a drill the bot posts the waiting fix with the shadow-test proof and the diff, plus **Approve** / **Reject** buttons, and posts Time-to-Safe when the drill ends. Commands (also in Telegram's `/` menu): `/status`, `/scan`, `/drill [full|ecdh-x25519|rsa]`, `/pending`, `/deadlines` (when each weak algorithm stops being allowed: NIST IR 8547, NACSA), `/cbom` (the crypto inventory as a CycloneDX file), `/help`. Approval messages also carry the deadline. The VM needs internet; no public URL is needed (the bot polls Telegram). Keep the token out of git.
 
 # Step 5: drive it by hand (demo flow)
 
