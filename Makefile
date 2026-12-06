@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: venv up controller dev-certs dev-live dev-up dev-down dev-reset dev-agent agent-image agent-run test k8s-agent
+.PHONY: ui-demo venv up controller dev-certs dev-live dev-up dev-down dev-reset dev-agent agent-image agent-run test k8s-agent
 
 venv:
 	python3 -m venv .venv
@@ -43,3 +43,8 @@ test:
 k8s-agent:     # parked, untested
 	docker build -t cfd-agent:dev agent
 	kubectl apply -f agent/agent.yaml
+
+ui-demo:  ## dashboard with a fake agent (real findings from the Kali Docker lab), no VM needed -> http://localhost:8010
+	@echo "dashboard: http://localhost:8010   (Ctrl-C stops both)"
+	cd controller && AGENT_TOKEN=ui-demo AUDIT_PATH=/tmp/cfd-ui-demo-audit.jsonl ../.venv/bin/python -m uvicorn app.main:app --port 8010 & \
+	sleep 2; AGENT_TOKEN=ui-demo .venv/bin/python dev/fake_agent.py; kill %1

@@ -1,0 +1,167 @@
+[
+ {
+  "id": "lab-web-1:nginx-tls13-pfs",
+  "layer": "transport",
+  "category": "tls12-rsa-kex",
+  "title": "TLS 1.2 only, accepts RSA key transport (no forward secrecy)",
+  "workload": "lab-web-1",
+  "endpoint": "127.0.0.1:443",
+  "observed": {
+   "version": "TLSv1.3",
+   "cipher": "TLS_AES_256_GCM_SHA384",
+   "group": "X25519",
+   "hybrid": false,
+   "tls13": true,
+   "rsa_kex": true,
+   "openssl": "3.5.9"
+  },
+  "source": {
+   "container": "lab-web-1",
+   "file": "/etc/nginx/conf.d/default.conf",
+   "host_file": "/root/lab/nginx/default.conf",
+   "line": 6,
+   "text": "ssl_protocols TLSv1.2 TLSv1.3;"
+  },
+  "risk": "red",
+  "asset": null,
+  "shelf_life_years": 10.0,
+  "playbook": "nginx-tls13-pfs",
+  "level": "ask",
+  "report": "Anyone who later gets the server key can decrypt every recorded session. Old clients may break, so a human approves.",
+  "owasp": [
+   "A04:2025 Cryptographic Failures",
+   "A02:2025 Security Misconfiguration",
+   "WSTG-CRYP-01"
+  ],
+  "cvss": {
+   "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/CR:H"
+  },
+  "status": "detected"
+ },
+ {
+  "id": "sshd-22:sshd-hybrid-kex",
+  "layer": "transport",
+  "category": "classical-kex",
+  "title": "SSH key exchange is classical only",
+  "workload": "sshd-22",
+  "endpoint": "127.0.0.1:22",
+  "observed": {
+   "kex": [
+    "curve25519-sha256",
+    "ecdh-sha2-nistp256"
+   ]
+  },
+  "source": {
+   "file": "/etc/ssh/sshd_config.d/00-cfd-weak.conf",
+   "line": 1,
+   "text": "KexAlgorithms curve25519-sha256,ecdh-sha2-nistp256"
+  },
+  "risk": "red",
+  "asset": null,
+  "shelf_life_years": 10.0,
+  "playbook": "sshd-hybrid-kex",
+  "level": "auto",
+  "report": "Admin sessions recorded today can be decrypted later by a quantum computer.",
+  "owasp": [
+   "A04:2025 Cryptographic Failures",
+   "A02:2025 Security Misconfiguration"
+  ],
+  "cvss": {
+   "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U"
+  },
+  "status": "detected"
+ },
+ {
+  "id": "lab-web-1:cert-report",
+  "layer": "identity",
+  "category": "cert-quantum",
+  "title": "Certificate uses a classical key (RSA/ECDSA)",
+  "workload": "lab-web-1",
+  "endpoint": "127.0.0.1:443",
+  "observed": {
+   "key": "RSA",
+   "bits": 2048,
+   "not_after": "2027-12-06T03:30:14+00:00",
+   "days_left": 364,
+   "subject": "C=MY, O=HackathonLab, CN=localhost",
+   "quantum_safe": false
+  },
+  "source": {},
+  "risk": "orange",
+  "asset": null,
+  "shelf_life_years": 10.0,
+  "playbook": "cert-report",
+  "level": "never",
+  "report": "RSA-2048. Plan reissue with the CA once ML-DSA certificates are supported by clients. Not urgent for recorded traffic (forging needs a live quantum attack), but inventory it now.",
+  "owasp": [
+   "A04:2025 Cryptographic Failures",
+   "A07:2025 Authentication Failures"
+  ],
+  "cvss": {
+   "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N/E:U"
+  },
+  "status": "detected"
+ },
+ {
+  "id": "lab-ssh-1:sshd-hybrid-kex",
+  "layer": "transport",
+  "category": "classical-kex",
+  "title": "SSH key exchange is classical only",
+  "workload": "lab-ssh-1",
+  "endpoint": "127.0.0.1:2222",
+  "observed": {
+   "kex": [
+    "curve25519-sha256",
+    "diffie-hellman-group16-sha512"
+   ]
+  },
+  "source": {
+   "container": "lab-ssh-1",
+   "file": "/etc/ssh/sshd_config",
+   "host_file": null
+  },
+  "risk": "red",
+  "asset": null,
+  "shelf_life_years": 10.0,
+  "playbook": "sshd-hybrid-kex",
+  "level": "never",
+  "report": "Admin sessions recorded today can be decrypted later by a quantum computer. Config /etc/ssh/sshd_config is inside the image, so a live edit would not survive a restart. Apply this change in the Dockerfile or mount the config, then redeploy.",
+  "owasp": [
+   "A04:2025 Cryptographic Failures",
+   "A02:2025 Security Misconfiguration"
+  ],
+  "cvss": {
+   "vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U"
+  },
+  "status": "detected"
+ },
+ {
+  "id": "lab-db-1:mariadb-kex",
+  "layer": "in-cluster",
+  "category": "classical-kex",
+  "title": "Database TLS uses classical key exchange (no hybrid post-quantum group)",
+  "workload": "lab-db-1",
+  "endpoint": "127.0.0.1:3307",
+  "observed": {
+   "product": "MariaDB",
+   "server_version": "11.8.10-MariaDB-ubu2404",
+   "ssl_offered": true,
+   "tls_version": "TLSv1.3",
+   "group": "X25519"
+  },
+  "source": {},
+  "risk": "red",
+  "asset": null,
+  "shelf_life_years": 10.0,
+  "playbook": "mariadb-kex",
+  "level": "never",
+  "report": "TLS offered (TLSv1.3, X25519). The database links an OpenSSL without ML-KEM or pins classical groups. Upgrade to a build on OpenSSL 3.5+ and set tls_version=TLSv1.3. Also check require_secure_transport=ON: from outside we can only see that TLS is offered, not that it is required.",
+  "owasp": [
+   "A04:2025 Cryptographic Failures"
+  ],
+  "cvss": {
+   "vector": "CVSS:4.0/AV:A/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N/E:U/CR:H"
+  },
+  "status": "detected"
+ }
+]
