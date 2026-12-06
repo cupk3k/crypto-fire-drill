@@ -74,8 +74,11 @@ def check_done() -> None:
 
 def headline() -> str:
     c = summary()
-    return (f"{c.get('fixed', 0)} fixed, {c.get('awaiting_approval', 0)} waiting for approval, "
+    text = (f"{c.get('fixed', 0)} fixed, {c.get('awaiting_approval', 0)} waiting for approval, "
             f"{c.get('needs_human', 0)} need a human")
+    if not any(c.get(k) for k in ("fixed", "awaiting_approval", "fixing", "detected")):
+        text += " (nothing the agent can fix: the rest needs a person)"
+    return text
 
 
 def summary() -> dict:
