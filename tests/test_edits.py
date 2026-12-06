@@ -52,3 +52,21 @@ def test_apache_hybrid_and_pfs():
     out = apply_edits(vh, PLAYBOOKS["apache-tls13-pfs"]["edits"])
     assert "SSLProtocol -all +TLSv1.2 +TLSv1.3" in out and "SSLCipherSuite ECDHE+AESGCM:ECDHE+CHACHA20" in out
     assert out.index("SSLCipherSuite") < out.index("SSLOpenSSLConfCmd")
+
+
+def test_undo_restores_oldest_backup(tmp_path, monkeypatch):
+    import json, time
+    from agent import runner, undo
+    from agent.targets import Target
+    live = tmp_path / "site.conf"
+    live.write_text("weak\n")
+    monkeypatch.setattr(runner, "STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(undo, "DIRS", [str(tmp_path / "state" / "backups")])
+    t = Target(name="apache-443", host="x", port=1, protocol="tls", kind="host", config_path=str(live), reload="true")
+    runner._backup(t, "weak\n", [])
+    live.write_text("fixed\n")
+    time.sleep(1.1)
+    runner._backup(t, "fixed\n", [])  # a second drill must not make "fixed" the thing we restore
+    assert undo.main() == 0
+    assert live.read_text() == "weak\n"
+    assert list((tmp_path / "state" / "backups").iterdir()) == []

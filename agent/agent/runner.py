@@ -200,6 +200,7 @@ def _docker_live(t, src, old, new, checks, log):
     from . import dockerapi
     if not t.config_source:
         return False, {}, "config is baked into the image; edit the Dockerfile instead"
+    _backup(t, old, log)
     dockerapi.write_host_file(t.image, t.config_source, new)
     log.append(f"wrote {t.config_path} (host {t.config_source})")
     ok_reload, out = _reload(t)
@@ -293,6 +294,9 @@ def _backup(t, text: str, log: list) -> None:
             p = os.path.join(d, f"{t.name}-{int(time.time())}-{os.path.basename(t.config_path)}")
             with open(p, "w") as fh:
                 fh.write(text)
+            with open(p + ".json", "w") as fh:  # what lab/undo.sh needs to put it back
+                json.dump({"target": t.name, "kind": t.kind, "file": t.config_source if t.kind == "docker" else t.config_path,
+                           "container": t.container, "image": t.image, "reload": t.reload, "time": time.time()}, fh)
             log.append(f"backup {p}")
             return
         except OSError:
